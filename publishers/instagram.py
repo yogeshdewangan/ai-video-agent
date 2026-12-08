@@ -1,0 +1,533 @@
+
+import os
+import time
+import requests
+import json
+import subprocess
+from pathlib import Path
+from urllib.parse import urlparse
+from dotenv import load_dotenv
+
+load_dotenv(override=True)
+
+
+class InstagramPublisher:
+
+    def __init__(self):
+
+        self.access_token = os.getenv(
+            "INSTAGRAM_ACCESS_TOKEN"
+        )
+
+        self.user_id = os.getenv(
+            "INSTAGRAM_USER_ID"
+        )
+
+        self.api_version = os.getenv(
+            "META_API_VERSION",
+            "v27.0"
+        )
+
+        self.processing_timeout = int(
+            os.getenv(
+                "INSTAGRAM_PROCESSING_TIMEOUT",
+                "900"
+            )
+        )
+
+        self.share_to_feed = (
+            os.getenv(
+                "INSTAGRAM_SHARE_TO_FEED",
+                "true"
+            ).lower() == "true"
+        )
+
+        if not self.access_token:
+            raise ValueError(
+                "INSTAGRAM_ACCESS_TOKEN is missing"
+            )
+
+        if not self.user_id:
+            raise ValueError(
+                "INSTAGRAM_USER_ID is missing"
+            )
+
+        self.base_url = (
+            f"https://graph.facebook.com/"
+            f"{self.api_version}"
+        )
+
+        self.session = requests.Session()
+
+        self.session.headers.update({
+            "Authorization":
+                f"Bearer {self.access_token}"
+        })
+
+    # ==========================================
+    # COMMON RESPONSE HANDLER
+    # ==========================================
+
+
+    def optimize_video(self, video_file):
+
+        video_file = Path(video_file).resolve()
+
+        output_file = (
+            video_file.parent
+            / "instagram_optimized.mp4"
+        )
+
+        command = [
+            "ffmpeg",
+            "-y",
+            "-i", str(video_file),
+
+            "-map", "0:v:0",
+            "-map", "0:a:0",
+
+            "-vf",
+            (
+                "scale=1080:1920:"
+                "force_original_aspect_ratio=increase,"
+                "crop=1080:1920,"
+                "setsar=1"
+            ),
+
+            "-c:v", "libx264",
+            "-preset", "medium",
+            "-profile:v", "high",
+            "-level:v", "4.1",
+
+            "-pix_fmt", "yuv420p",
+            "-r", "30",
+
+            "-b:v", "4M",
+            "-maxrate", "6M",
+            "-bufsize", "8M",
+
+            "-g", "60",
+
+            "-c:a", "aac",
+            "-b:a", "128k",
+            "-ar", "48000",
+            "-ac", "2",
+
+            "-movflags", "+faststart",
+
+            str(output_file)
+        ]
+
+        print("\nOptimizing video for Instagram...")
+
+        subprocess.run(
+            command,
+            check=True
+        )
+
+        original_size = (
+            video_file.stat().st_size / (1024 * 1024)
+        )
+
+        optimized_size = (
+            output_file.stat().st_size / (1024 * 1024)
+        )
+
+        print(f"Original size: {original_size:.2f} MB")
+
+        print(f"Optimized size: {optimized_size:.2f} MB")
+
+        return output_file
+
+
+    def _parse_response(self, response):
+
+        try:
+            data = response.json()
+
+        except ValueError:
+            raise RuntimeError(
+                f"Invalid Meta API response. "
+                f"HTTP Status: {response.status_code}"
+            ) from None
+
+        if (
+            not response.ok
+            or "error" in data
+            or data.get("success") is False
+        ):
+
+            raw_response = json.dumps(
+                data,
+                indent=4,
+                ensure_ascii=False
+            )
+
+            # Prevent access token exposure
+            raw_response = raw_response.replace(
+                self.access_token,
+                "[REDACTED]"
+            )
+
+            print("\n===== META API ERROR =====")
+
+            print(
+                f"HTTP Status: {response.status_code}"
+            )
+
+            print(
+                f"Response Body:\n{raw_response}"
+            )
+
+            print("==========================")
+
+            raise RuntimeError(
+                f"Instagram API request failed. "
+                f"HTTP {response.status_code}: {raw_response}"
+            )
+
+        return data
+
+
+    # ==========================================
+    # COMMON API REQUEST
+    # ==========================================
+
+    def _request(self, method, endpoint, **kwargs):
+
+        response = self.session.request(
+            method=method,
+            url=f"{self.base_url}/{endpoint}",
+            timeout=(15, 60),
+            **kwargs
+        )
+
+        return self._parse_response(response)
+
+    # ==========================================
+    # VERIFY INSTAGRAM ACCOUNT
+    # ==========================================
+
+    def verify_account(self):
+
+        account = self._request(
+            "GET",
+            self.user_id,
+            params={
+                "fields": "id,username"
+            }
+        )
+
+        print(
+            f"Connected Instagram account: "
+            f"{account.get('username')}"
+        )
+
+        return account
+
+    # ==========================================
+    # CHECK PUBLISHING QUOTA
+    # ==========================================
+
+    def get_publishing_limit(self):
+
+        return self._request(
+            "GET",
+            f"{self.user_id}/content_publishing_limit",
+            params={
+                "fields": "quota_usage,config"
+            }
+        )
+
+    # ==========================================
+    # CREATE REEL CONTAINER
+    # ==========================================
+
+    def create_container(self, caption):
+
+        print("Creating Instagram Reel container...")
+
+        data = self._request(
+            "POST",
+            f"{self.user_id}/media",
+            data={
+                "media_type": "REELS",
+                "upload_type": "resumable",
+                "caption": caption[:2200],
+                "share_to_feed": str(
+                    self.share_to_feed
+                ).lower()
+            }
+        )
+
+        container_id = data["id"]
+
+        upload_url = data.get("uri")
+
+        if not upload_url:
+            raise RuntimeError(
+                "Meta did not return an upload URI"
+            )
+
+        parsed = urlparse(upload_url)
+
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname != "rupload.facebook.com"
+        ):
+            raise RuntimeError(
+                "Unexpected Meta upload URL"
+            )
+
+        print(f"Container ID: {container_id}")
+
+        return container_id, upload_url
+
+    # ==========================================
+    # UPLOAD LOCAL MP4 FILE
+    # ==========================================
+
+    def upload_video_file(
+        self,
+        upload_url,
+        video_file
+    ):
+
+        video_file = Path(video_file)
+
+        if not video_file.is_file():
+            raise FileNotFoundError(video_file)
+
+        file_size = video_file.stat().st_size
+
+        if file_size == 0:
+            raise ValueError("Video file is empty")
+
+        headers = {
+            "Authorization":
+                f"OAuth {self.access_token}",
+            "offset": "0",
+            "file_size": str(file_size),
+            "Content-Type":
+                "application/octet-stream"
+        }
+
+        print(
+            f"Uploading video: {video_file.name}"
+        )
+
+        print(
+            f"File size: "
+            f"{file_size / (1024 * 1024):.2f} MB"
+        )
+
+        with video_file.open("rb") as file:
+
+            response = requests.post(
+                upload_url,
+                headers=headers,
+                data=file,
+                timeout=(30, 600),
+                allow_redirects=False
+            )
+
+        data = self._parse_response(response)
+
+        if data.get("success") is not True:
+            raise RuntimeError(
+                "Instagram video upload failed"
+            )
+
+        print("Video upload successful")
+
+        return data
+
+    # ==========================================
+    # GET CONTAINER STATUS
+    # ==========================================
+
+    def get_container_status(self, container_id):
+
+        return self._request(
+            "GET",
+            container_id,
+            params={
+                "fields": "status_code,status"
+            }
+        )
+
+    # ==========================================
+    # WAIT FOR VIDEO PROCESSING
+    # ==========================================
+
+    def wait_until_ready(self, container_id):
+
+        deadline = (
+            time.monotonic()
+            + self.processing_timeout
+        )
+
+        while time.monotonic() < deadline:
+
+            data = self.get_container_status(
+                container_id
+            )
+
+            status = data.get(
+                "status_code",
+                "UNKNOWN"
+            )
+
+            print(
+                f"Instagram processing: {status}"
+            )
+
+            if status == "FINISHED":
+
+                print("Reel is ready to publish")
+
+                return
+
+            if status in ("ERROR", "EXPIRED"):
+
+                raise RuntimeError(
+                    f"Instagram processing failed: "
+                    f"{data.get('status', status)}"
+                )
+
+            if status == "PUBLISHED":
+
+                raise RuntimeError(
+                    "Container already published. "
+                    "Verify before retrying."
+                )
+
+            remaining = deadline - time.monotonic()
+
+            if remaining > 0:
+                time.sleep(min(60, remaining))
+
+        raise TimeoutError(
+            f"Instagram processing timed out. "
+            f"Container ID: {container_id}"
+        )
+
+    # ==========================================
+    # PUBLISH INSTAGRAM REEL
+    # ==========================================
+
+    def publish_container(self, container_id):
+
+        print("Publishing Instagram Reel...")
+
+        data = self._request(
+            "POST",
+            f"{self.user_id}/media_publish",
+            data={
+                "creation_id": container_id
+            }
+        )
+
+        media_id = data["id"]
+
+        print("Instagram Reel published successfully")
+
+        print(f"Media ID: {media_id}")
+
+        return media_id
+
+    # ==========================================
+    # GET PUBLISHED REEL DETAILS
+    # ==========================================
+
+    def get_media_details(self, media_id):
+
+        return self._request(
+            "GET",
+            media_id,
+            params={
+                "fields": (
+                    "id,permalink,media_type,"
+                    "media_product_type,timestamp"
+                )
+            }
+        )
+
+    # ==========================================
+    # COMPLETE UPLOAD WORKFLOW
+    # ==========================================
+
+
+    def upload(
+        self,
+        video_file,
+        caption,
+        on_container_created=None
+    ):
+
+        video_file = Path(video_file)
+
+        if not video_file.is_file():
+            raise FileNotFoundError(video_file)
+
+        if video_file.stat().st_size == 0:
+            raise ValueError("Video file is empty")
+
+        self.verify_account()
+
+        # Step 1: Optimize video
+        optimized_video = self.optimize_video(
+            video_file
+        )
+
+        # Step 2: Create new Instagram container
+        container_id, upload_url = (
+            self.create_container(caption)
+        )
+
+        if on_container_created:
+            on_container_created(container_id)
+
+        # Step 3: Upload optimized video
+        self.upload_video_file(
+            upload_url,
+            optimized_video
+        )
+
+        # Step 4: Wait for processing
+        self.wait_until_ready(container_id)
+
+        # Step 5: Publish Reel
+        media_id = self.publish_container(
+            container_id
+        )
+
+        # Step 6: Retrieve published Reel URL
+        try:
+
+            details = self.get_media_details(
+                media_id
+            )
+
+            print(
+                f"Instagram Reel URL: "
+                f"{details.get('permalink')}"
+            )
+
+        except Exception:
+
+            print(
+                "Reel published, but permalink "
+                "could not be retrieved."
+            )
+
+        return media_id
+
+
+    # ==========================================
+    # CLOSE SESSION
+    # ==========================================
+
+    def close(self):
+
+        self.session.close()

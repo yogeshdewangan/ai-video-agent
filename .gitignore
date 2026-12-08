@@ -1,0 +1,34 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Credentials
+.env
+.env.*
+!.env.example
+token.json
+client_secret*.json
+credentials.json
+
+# Generated content
+cache/
+output/
+database/
+logs/
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# Build artifacts
+build/
+dist/
+*.msi
+*.exe
+
+# IDE
+.idea/
+.vscode/

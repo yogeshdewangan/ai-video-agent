@@ -1,0 +1,14 @@
+crewai[anthropic]
+crewai-tools
+anthropic
+python-dotenv
+pydantic
+requests
+requests-cache
+elevenlabs
+Pillow
+pytest
+google-api-python-client
+google-auth-oauthlib
+google-auth-httplib2
+boto3

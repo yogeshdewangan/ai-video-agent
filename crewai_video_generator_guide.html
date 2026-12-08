@@ -1,0 +1,339 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CrewAI Video Generator — Developer Guide</title><style> *{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#172638;font:16px/1.65 system-ui,sans-serif}header{background:#132b40;color:white;padding:55px max(5vw,24px)}header h1{font-size:clamp(28px,4vw,48px);line-height:1.15;margin:12px 0}header p{max-width:800px;color:#d5e4ed}small{letter-spacing:2px;color:#8ddbc9}main{display:grid;grid-template-columns:260px minmax(0,850px);gap:32px;max-width:1250px;margin:32px auto;padding:0 20px}nav{position:sticky;top:20px;align-self:start;max-height:92vh;overflow:auto}nav a{display:block;padding:7px 10px;color:#24556b;text-decoration:none;font-size:14px}nav a:hover{background:#e0ecee}section{background:white;padding:28px;margin-bottom:24px;border:1px solid #dce4eb;border-radius:10px;scroll-margin-top:20px}h2{font-size:24px;line-height:1.25;margin-top:0;color:#123b50}h3{font-size:17px}pre{position:relative;background:#152536;color:#e0edf5;padding:42px 16px 18px;border-radius:8px;overflow:auto;font:13px/1.55 Consolas,monospace}pre button{position:absolute;top:8px;right:8px}button{background:#e2f1ee;color:#174c45;border:0;border-radius:5px;padding:6px 12px;cursor:pointer}a{color:#08736e}.pipeline,.note{padding:16px;background:#eaf4f2;border-left:4px solid #238577}.pipeline{font-weight:600}table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:10px;border-bottom:1px solid #dce4eb;text-align:left;vertical-align:top}th{background:#eaf0f4}label{display:block;padding:6px}input{accent-color:#238577}footer{padding:25px;text-align:center;color:#526576}@media(max-width:760px){main{display:block}nav{position:static;max-height:none;margin-bottom:20px}section{padding:18px}}@media print{nav,button{display:none}main{display:block}section{break-inside:auto}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:black;background:#eee}header{color:black;background:white}header p{color:black}}</style></head><body><header><small>DEVELOPER HANDBOOK · PYTHON / CREWAI</small><h1>Professional AI Video Generator</h1><p>Build, debug and extend a Hindi topic-to-video pipeline with Claude, Pixabay, ElevenLabs and FFmpeg.</p><button onclick="window.print()">Print / Save as PDF</button></header><main><nav><b>Contents</b><a href="#s0">01 · Architecture</a><a href="#s1">02 · Windows setup</a><a href="#s2">03 · Project structure</a><a href="#s3">04 · Credentials and configuration</a><a href="#s4">05 · Models and LLM</a><a href="#s5">06 · Agents, tasks and crew</a><a href="#s6">07 · Pixabay media service</a><a href="#s7">08 · Hindi voice service</a><a href="#s8">09 · FFmpeg video service</a><a href="#s9">10 · CrewAI Flow</a><a href="#s10">11 · CLI and resolution</a><a href="#s11">12 · Test and troubleshoot</a><a href="#s12">13 · Professional long-form roadmap</a><a href="#s13">14 · Publishing and scheduling</a><a href="#s14">15 · Learning checklist and limitations</a></nav><article><section id="s0"><h2>01 · Architecture</h2><p>Build a topic-to-video pipeline using Claude for reasoning, CrewAI for collaboration and orchestration, Pixabay for real media, ElevenLabs for synthetic Hindi narration, and FFmpeg/libass for editing.</p><div class="pipeline">Topic → Research → Script → Storyboard → Media → Voice → Render → QA → Publish</div><p><b>Agent:</b> specialist reasoning role. <b>Task:</b> assigned work. <b>Crew:</b> collaborative tasks. <b>Flow:</b> deterministic orchestration and shared state. External APIs belong in reusable services.</p><p class="note">Baseline video generation and resolution switching were reported working. Professional editing, chapter orchestration and publishing are proposed extensions, not verified features.</p></section><section id="s1"><h2>02 · Windows setup</h2><pre><button onclick="copyCode(this)">Copy</button><code>cd C:\MyProjects\ai-video-agent
+py -3.12 -m venv .venv
+.venv\Scripts\activate
+python -m pip install --upgrade pip
+pip install &quot;crewai[anthropic]&quot; crewai-tools anthropic python-dotenv pydantic requests requests-cache elevenlabs pytest google-api-python-client google-auth-oauthlib boto3
+winget install Gyan.FFmpeg
+ffmpeg -version
+ffprobe -version
+ffmpeg -filters | findstr subtitles
+ffmpeg -buildconf | findstr libass</code></pre><p>Restart CMD after installing FFmpeg if needed. Download a static Devanagari TTF from <a href="https://fonts.google.com/specimen/Noto+Sans+Devanagari">Google Fonts</a> and place it in assets/fonts. RAQM is not needed for this implementation.</p></section><section id="s2"><h2>03 · Project structure</h2><pre><button onclick="copyCode(this)">Copy</button><code>ai-video-agent/
+  .env
+  .gitignore
+  config.py
+  models.py
+  llm_manager.py
+  main.py
+  agents/ (__init__.py, researcher.py, script_writer.py, visual_director.py)
+  crews/ (__init__.py, content_crew.py)
+  services/ (__init__.py, media_service.py, voice_service.py, video_service.py)
+  flows/ (__init__.py, video_flow.py)
+  publishers/ (future integrations)
+  assets/fonts/
+  assets/music/
+  cache/
+  output/
+  tests/</code></pre><p>Create empty __init__.py files in Python packages. Keep API credentials and generated output out of Git.</p><pre><button onclick="copyCode(this)">Copy</button><code>.env
+.venv/
+cache/
+output/
+__pycache__/
+client_secret.json
+token.json</code></pre></section><section id="s3"><h2>04 · Credentials and configuration</h2><p>Obtain keys from <a href="https://console.anthropic.com/">Anthropic</a>, <a href="https://pixabay.com/api/docs/">Pixabay</a> and <a href="https://elevenlabs.io/">ElevenLabs</a>. Select a Hindi-capable male voice and copy its voice ID. Optional web research uses Serper. Never commit or print keys.</p><pre><button onclick="copyCode(this)">Copy</button><code>ANTHROPIC_API_KEY=your_key
+CLAUDE_MODEL=anthropic/claude-sonnet-4-6
+PIXABAY_API_KEY=your_key
+ELEVENLABS_API_KEY=your_key
+ELEVENLABS_VOICE_ID=your_voice_id
+SERPER_API_KEY=
+VIDEO_DURATION=30
+VIDEO_WIDTH=1080
+VIDEO_HEIGHT=1920
+VIDEO_FPS=30
+AUTO_PUBLISH=false</code></pre><h3>config.py</h3><pre><button onclick="copyCode(this)">Copy</button><code>import os
+from pathlib import Path
+from dotenv import load_dotenv
+load_dotenv()
+class Config:
+    ANTHROPIC_API_KEY = os.getenv(&quot;ANTHROPIC_API_KEY&quot;)
+    CLAUDE_MODEL = os.getenv(&quot;CLAUDE_MODEL&quot;, &quot;anthropic/claude-sonnet-4-6&quot;)
+    PIXABAY_API_KEY = os.getenv(&quot;PIXABAY_API_KEY&quot;)
+    ELEVENLABS_API_KEY = os.getenv(&quot;ELEVENLABS_API_KEY&quot;)
+    ELEVENLABS_VOICE_ID = os.getenv(&quot;ELEVENLABS_VOICE_ID&quot;)
+    SERPER_API_KEY = os.getenv(&quot;SERPER_API_KEY&quot;)
+    VIDEO_DURATION = int(os.getenv(&quot;VIDEO_DURATION&quot;, &quot;30&quot;))
+    VIDEO_WIDTH = int(os.getenv(&quot;VIDEO_WIDTH&quot;, &quot;1080&quot;))
+    VIDEO_HEIGHT = int(os.getenv(&quot;VIDEO_HEIGHT&quot;, &quot;1920&quot;))
+    VIDEO_FPS = int(os.getenv(&quot;VIDEO_FPS&quot;, &quot;30&quot;))
+    VIDEO_STYLE = &quot;documentary&quot;
+    OUTPUT_DIR = Path(&quot;output&quot;)
+    CACHE_DIR = Path(&quot;cache&quot;)</code></pre><p>Model availability depends on your Anthropic account and installed CrewAI version.</p></section><section id="s4"><h2>05 · Models and LLM</h2><h3>models.py</h3><pre><button onclick="copyCode(this)">Copy</button><code>from typing import Literal
+from pydantic import BaseModel, Field
+class Scene(BaseModel):
+    scene_id: int
+    narration: str
+    caption: str
+    search_query: str
+    fallback_query: str
+    media_type: Literal[&quot;photo&quot;, &quot;video&quot;]
+    duration: float = Field(gt=0)
+class VideoPlan(BaseModel):
+    title: str
+    description: str
+    hashtags: list[str]
+    scenes: list[Scene]
+class MediaAsset(BaseModel):
+    asset_id: str
+    media_type: Literal[&quot;photo&quot;, &quot;video&quot;]
+    download_url: str
+    source_url: str
+    creator: str
+    tags: str
+    width: int = 0
+    height: int = 0
+class VideoState(BaseModel):
+    topic: str = &quot;&quot;
+    duration: int = 30
+    job_dir: str = &quot;&quot;
+    video_plan: VideoPlan | None = None
+    final_video: str = &quot;&quot;
+    quality_passed: bool = False
+    publish: bool = False</code></pre><h3>llm_manager.py</h3><pre><button onclick="copyCode(this)">Copy</button><code>from crewai import LLM
+from config import Config
+class LLMManager:
+    @staticmethod
+    def get_llm(temperature=0.3):
+        if not Config.ANTHROPIC_API_KEY:
+            raise RuntimeError(&quot;Missing Anthropic API key&quot;)
+        return LLM(model=Config.CLAUDE_MODEL,
+                   api_key=Config.ANTHROPIC_API_KEY,
+                   temperature=temperature, max_tokens=4096, timeout=120)</code></pre></section><section id="s5"><h2>06 · Agents, tasks and crew</h2><p>For compactness this reference combines the three agent factories in content_crew.py. You can split them into the original agents/ files later. Research without a search tool is not independently verified.</p><pre><button onclick="copyCode(this)">Copy</button><code>from crewai import Agent, Task, Crew, Process
+from llm_manager import LLMManager
+from models import VideoPlan
+from config import Config
+
+def create_content_crew():
+    def agent(role, goal, tools=None):
+        return Agent(role=role, goal=goal, backstory=goal,
+                     llm=LLMManager.get_llm(), tools=tools or [],
+                     allow_delegation=False, verbose=True, max_iter=4)
+    tools = []
+    if Config.SERPER_API_KEY:
+        from crewai_tools import SerperDevTool
+        tools = [SerperDevTool()]
+    researcher = agent(&quot;Researcher&quot;, &quot;Find accurate information; distinguish beliefs from evidence&quot;, tools)
+    writer = agent(&quot;Hindi script writer&quot;, &quot;Write natural spoken Hindi with an engaging hook&quot;)
+    director = agent(&quot;Visual director&quot;, &quot;Plan relevant real footage and concise Hindi captions&quot;)
+    research = Task(agent=researcher, description=&quot;Research {topic}. Identify uncertainty.&quot;,
+                    expected_output=&quot;Research notes and available sources&quot;)
+    script = Task(agent=writer, context=[research],
+                  description=&quot;Write a {duration}-second Hindi script about {topic}, in {style} style. Aim for 2 words per second.&quot;,
+                  expected_output=&quot;Hindi narration divided into short scenes&quot;)
+    visual = Task(agent=director, context=[script],
+                  description=&quot;Create a VideoPlan for {duration} seconds. Use 4–8 second scenes, Hindi narration and captions, English search_query and fallback_query, photo or video media_type. Durations should sum to target.&quot;,
+                  expected_output=&quot;Structured VideoPlan&quot;, output_pydantic=VideoPlan)
+    return Crew(agents=[researcher, writer, director], tasks=[research, script, visual], process=Process.sequential)</code></pre></section><section id="s6"><h2>07 · Pixabay media service</h2><pre><button onclick="copyCode(this)">Copy</button><code>import time, shutil, requests, requests_cache
+from pathlib import Path
+from email.utils import parsedate_to_datetime
+from datetime import datetime, timezone
+from config import Config
+from models import MediaAsset
+class MediaService:
+    def __init__(self):
+        Config.CACHE_DIR.mkdir(exist_ok=True)
+        self.session = requests_cache.CachedSession(str(Config.CACHE_DIR / &quot;pixabay&quot;), expire_after=86400)
+    def search(self, query, kind):
+        video = kind == &quot;video&quot;
+        params = dict(key=Config.PIXABAY_API_KEY, q=query[:100], safesearch=&quot;true&quot;, per_page=10)
+        if video: params[&quot;video_type&quot;] = &quot;film&quot;
+        else: params.update(image_type=&quot;photo&quot;, orientation=&quot;vertical&quot; if Config.VIDEO_HEIGHT &gt; Config.VIDEO_WIDTH else &quot;horizontal&quot;)
+        r = self.session.get(&quot;https://pixabay.com/api/&quot; + (&quot;videos/&quot; if video else &quot;&quot;), params=params, timeout=30)
+        r.raise_for_status()
+        assets = []
+        for h in r.json().get(&quot;hits&quot;, []):
+            v = h[&quot;videos&quot;][&quot;medium&quot;] if video else {}
+            url = v.get(&quot;url&quot;) if video else h.get(&quot;largeImageURL&quot;)
+            if not url: continue
+            assets.append(MediaAsset(asset_id=str(h[&quot;id&quot;]), media_type=kind,
+                download_url=url, source_url=h[&quot;pageURL&quot;], creator=h[&quot;user&quot;], tags=h[&quot;tags&quot;],
+                width=v.get(&quot;width&quot;, h.get(&quot;imageWidth&quot;, 0)), height=v.get(&quot;height&quot;, h.get(&quot;imageHeight&quot;, 0))))
+        return assets
+    def search_photos(self, query): return self.search(query, &quot;photo&quot;)
+    def search_videos(self, query): return self.search(query, &quot;video&quot;)
+    def select_media(self, scene):
+        for query in (scene.search_query, scene.fallback_query):
+            for kind in dict.fromkeys([scene.media_type, &quot;photo&quot;]):
+                assets = self.search(query, kind)
+                if assets: return assets[0]
+        raise RuntimeError(&quot;No matching media&quot;)
+    def download(self, asset, output_dir):
+        output_dir = Path(output_dir); output_dir.mkdir(parents=True, exist_ok=True)
+        ext = &quot;.mp4&quot; if asset.media_type == &quot;video&quot; else &quot;.jpg&quot;
+        name = f&quot;{asset.media_type}_{asset.asset_id}{ext}&quot;
+        cache = Config.CACHE_DIR / &quot;media&quot;; cache.mkdir(parents=True, exist_ok=True)
+        target, saved = output_dir / name, cache / name
+        if target.exists() and target.stat().st_size: return str(target)
+        if saved.exists() and saved.stat().st_size:
+            shutil.copyfile(saved, target); return str(target)
+        part = saved.with_suffix(ext + &quot;.part&quot;)
+        for attempt in range(3):
+            wait = 30 * 2**attempt
+            try:
+                with requests.get(asset.download_url, stream=True, timeout=(15,120)) as r:
+                    if r.status_code == 429 and attempt &lt; 2:
+                        retry = r.headers.get(&quot;Retry-After&quot;)
+                        if retry:
+                            try: wait = max(wait, int(retry))
+                            except ValueError:
+                                try: wait = max(wait, (parsedate_to_datetime(retry)-datetime.now(timezone.utc)).total_seconds())
+                                except (ValueError, TypeError): pass
+                    else:
+                        r.raise_for_status()
+                        if &quot;text/html&quot; in r.headers.get(&quot;Content-Type&quot;, &quot;&quot;): raise RuntimeError(&quot;Unexpected HTML&quot;)
+                        with part.open(&quot;wb&quot;) as f:
+                            for chunk in r.iter_content(65536): f.write(chunk)
+                        if not part.stat().st_size: raise RuntimeError(&quot;Empty media&quot;)
+                        part.replace(saved); shutil.copyfile(saved,target); return str(target)
+            except (requests.Timeout, requests.ConnectionError):
+                if attempt == 2: raise
+            finally: part.unlink(missing_ok=True)
+            if wait &gt; 300: raise RuntimeError(&quot;Retry later after server cooldown&quot;)
+            time.sleep(wait)
+        raise RuntimeError(&quot;Download failed&quot;)</code></pre><p>Respect Pixabay licensing and rate limits; avoid bulk scraping. Cache search results for 24 hours and reuse downloaded assets. First-result selection is a baseline, not semantic visual validation.</p></section><section id="s7"><h2>08 · Hindi voice service</h2><pre><button onclick="copyCode(this)">Copy</button><code>from pathlib import Path
+from elevenlabs.client import ElevenLabs
+from elevenlabs import VoiceSettings
+from config import Config
+class VoiceService:
+    def __init__(self):
+        self.client = ElevenLabs(api_key=Config.ELEVENLABS_API_KEY)
+    def generate(self, text, output_file):
+        output_file = Path(output_file)
+        output_file.parent.mkdir(parents=True, exist_ok=True)
+        audio = self.client.text_to_speech.convert(
+            voice_id=Config.ELEVENLABS_VOICE_ID, text=text,
+            model_id=&quot;eleven_multilingual_v2&quot;, output_format=&quot;mp3_44100_128&quot;,
+            voice_settings=VoiceSettings(stability=.5, similarity_boost=.75, style=.15, use_speaker_boost=True))
+        with output_file.open(&quot;wb&quot;) as f:
+            for chunk in audio: f.write(chunk)
+        return str(output_file)</code></pre><p>Use a licensed voice with commercial usage rights. Natural-sounding narration is still AI-generated. Generate one scene at a time; use actual audio duration rather than assuming the script timing.</p></section><section id="s8"><h2>09 · FFmpeg video service</h2><pre><button onclick="copyCode(this)">Copy</button><code>import json, subprocess, shutil
+from pathlib import Path
+from config import Config
+class VideoService:
+    def __init__(self):
+        self.width, self.height, self.fps = Config.VIDEO_WIDTH, Config.VIDEO_HEIGHT, Config.VIDEO_FPS
+    def run(self, command, cwd=None):
+        subprocess.run(command, cwd=cwd, check=True)
+    def get_duration(self, file_path):
+        r = subprocess.run([&quot;ffprobe&quot;,&quot;-v&quot;,&quot;error&quot;,&quot;-show_entries&quot;,&quot;format=duration&quot;,&quot;-of&quot;,&quot;json&quot;,str(file_path)], capture_output=True,text=True,check=True)
+        return float(json.loads(r.stdout)[&quot;format&quot;][&quot;duration&quot;])
+    def create_caption(self, text, output_file):
+        p = Path(output_file).with_suffix(&quot;.srt&quot;)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(f&quot;1\n00:00:00,000 --&gt; 00:10:00,000\n{text}\n&quot;, encoding=&quot;utf-8&quot;)
+        return str(p)
+    def render_scene(self, media_file, media_type, audio_file, caption_file, output_file):
+        media, audio, caption, out = map(lambda p: Path(p).resolve(), (media_file,audio_file,caption_file,output_file))
+        out.parent.mkdir(parents=True,exist_ok=True)
+        duration = self.get_duration(audio)
+        local = out.parent / &quot;render_caption.srt&quot;
+        if caption != local: shutil.copyfile(caption,local)
+        fonts = sorted(Path(&quot;assets/fonts&quot;).rglob(&quot;*Devanagari*.ttf&quot;), key=lambda p: &quot;Bold&quot; not in p.name)
+        if not fonts: raise FileNotFoundError(&quot;Add a Devanagari TTF to assets/fonts&quot;)
+        fontdir = out.parent / &quot;fonts&quot;; fontdir.mkdir(exist_ok=True)
+        shutil.copyfile(fonts[0],fontdir/fonts[0].name)
+        inp = [&quot;-loop&quot;,&quot;1&quot;,&quot;-framerate&quot;,str(self.fps)] if media_type == &quot;photo&quot; else [&quot;-stream_loop&quot;,&quot;-1&quot;]
+        vf = (f&quot;scale={self.width}:{self.height}:force_original_aspect_ratio=increase,crop={self.width}:{self.height},fps={self.fps},setsar=1,&quot;
+              &quot;subtitles=render_caption.srt:fontsdir=fonts:force_style=&#x27;FontName=Noto Sans Devanagari,FontSize=20,Bold=1,BorderStyle=3,Outline=2,Shadow=0,Alignment=2,MarginV=40&#x27;&quot;)
+        self.run([&quot;ffmpeg&quot;,&quot;-y&quot;,*inp,&quot;-i&quot;,str(media),&quot;-i&quot;,str(audio),&quot;-vf&quot;,vf,&quot;-map&quot;,&quot;0:v:0&quot;,&quot;-map&quot;,&quot;1:a:0&quot;,&quot;-t&quot;,str(duration),&quot;-c:v&quot;,&quot;libx264&quot;,&quot;-preset&quot;,&quot;fast&quot;,&quot;-crf&quot;,&quot;20&quot;,&quot;-pix_fmt&quot;,&quot;yuv420p&quot;,&quot;-c:a&quot;,&quot;aac&quot;,&quot;-ar&quot;,&quot;48000&quot;,&quot;-ac&quot;,&quot;2&quot;,str(out)],cwd=out.parent)
+        return str(out)
+    def combine_scenes(self, scene_files, output_file, target_duration):
+        out = Path(output_file).resolve(); out.parent.mkdir(parents=True,exist_ok=True)
+        manifest = out.parent / &quot;concat.txt&quot;
+        manifest.write_text(&quot;\n&quot;.join(&quot;file &#x27;&quot;+Path(p).resolve().as_posix().replace(&quot;&#x27;&quot;, &quot;&#x27;\\&#x27;&#x27;&quot;)+&quot;&#x27;&quot; for p in scene_files),encoding=&quot;utf-8&quot;)
+        combined = out.parent / &quot;combined.mp4&quot;
+        self.run([&quot;ffmpeg&quot;,&quot;-y&quot;,&quot;-f&quot;,&quot;concat&quot;,&quot;-safe&quot;,&quot;0&quot;,&quot;-i&quot;,str(manifest),&quot;-c&quot;,&quot;copy&quot;,str(combined)])
+        speed = self.get_duration(combined)/target_duration
+        if not .8 &lt;= speed &lt;= 1.25: raise RuntimeError(&quot;Regenerate script: narration duration differs too much&quot;)
+        self.run([&quot;ffmpeg&quot;,&quot;-y&quot;,&quot;-i&quot;,str(combined),&quot;-vf&quot;,f&quot;setpts=PTS/{speed},fps={self.fps}&quot;,&quot;-af&quot;,f&quot;atempo={speed}&quot;,&quot;-t&quot;,str(target_duration),&quot;-c:v&quot;,&quot;libx264&quot;,&quot;-pix_fmt&quot;,&quot;yuv420p&quot;,&quot;-c:a&quot;,&quot;aac&quot;,&quot;-movflags&quot;,&quot;+faststart&quot;,str(out)])
+        return str(out)
+    def add_background_music(self, video_file, music_file, output_file):
+        self.run([&quot;ffmpeg&quot;,&quot;-y&quot;,&quot;-i&quot;,str(video_file),&quot;-stream_loop&quot;,&quot;-1&quot;,&quot;-i&quot;,str(music_file),&quot;-filter_complex&quot;,&quot;[1:a]volume=0.08[m];[0:a][m]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]&quot;,&quot;-map&quot;,&quot;0:v:0&quot;,&quot;-map&quot;,&quot;[a]&quot;,&quot;-c:v&quot;,&quot;copy&quot;,&quot;-c:a&quot;,&quot;aac&quot;,&quot;-shortest&quot;,&quot;-movflags&quot;,&quot;+faststart&quot;,str(output_file)])
+        return str(output_file)</code></pre><p>Relative subtitle paths avoid Windows drive-letter escaping problems. Captions are scene-level; font shaping requires a suitable libass build. Music must be licensed.</p></section><section id="s9"><h2>10 · CrewAI Flow</h2><pre><button onclick="copyCode(this)">Copy</button><code>import json, uuid
+from pathlib import Path
+from crewai.flow.flow import Flow, start, listen
+from config import Config
+from models import VideoState, VideoPlan
+from crews.content_crew import create_content_crew
+from services.media_service import MediaService
+from services.voice_service import VoiceService
+from services.video_service import VideoService
+class VideoGenerationFlow(Flow[VideoState]):
+    @start()
+    def generate_content(self):
+        job = Path(&quot;output&quot;) / uuid.uuid4().hex[:12]
+        job.mkdir(parents=True)
+        self.state.job_dir = str(job)
+        result = create_content_crew().kickoff(inputs={&quot;topic&quot;:self.state.topic,&quot;duration&quot;:self.state.duration,&quot;style&quot;:Config.VIDEO_STYLE})
+        plan = VideoPlan.model_validate(result.pydantic.model_dump()) if result.pydantic else VideoPlan.model_validate_json(result.raw)
+        if not plan.scenes: raise RuntimeError(&quot;No scenes&quot;)
+        self.state.video_plan = plan
+        (job/&quot;video_plan.json&quot;).write_text(plan.model_dump_json(indent=2),encoding=&quot;utf-8&quot;)
+    @listen(generate_content)
+    def produce_video(self):
+        media, voice, video = MediaService(), VoiceService(), VideoService()
+        job = Path(self.state.job_dir); clips=[]; manifest=[]
+        for i, scene in enumerate(self.state.video_plan.scenes,1):
+            folder = job/f&quot;scene_{i:03d}&quot;; folder.mkdir()
+            asset = media.select_media(scene)
+            path = media.download(asset,folder)
+            manifest.append({&quot;scene_id&quot;:scene.scene_id,&quot;asset&quot;:asset.model_dump(),&quot;local_file&quot;:path})
+            audio = voice.generate(scene.narration,folder/&quot;voice.mp3&quot;)
+            caption = video.create_caption(scene.caption,folder/&quot;caption.srt&quot;)
+            clips.append(video.render_scene(path,asset.media_type,audio,caption,folder/&quot;scene.mp4&quot;))
+        (job/&quot;media_manifest.json&quot;).write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding=&quot;utf-8&quot;)
+        final = video.combine_scenes(clips,job/&quot;final_video.mp4&quot;,self.state.duration)
+        music = Path(&quot;assets/music/background.mp3&quot;)
+        if music.exists(): final = video.add_background_music(final,music,job/&quot;final_video_music.mp4&quot;)
+        self.state.final_video = final
+    @listen(produce_video)
+    def validate_video(self):
+        p = Path(self.state.final_video)
+        duration = VideoService().get_duration(p)
+        passed = p.stat().st_size &gt; 0 and abs(duration-self.state.duration)&lt;=1
+        self.state.quality_passed = passed
+        (Path(self.state.job_dir)/&quot;quality_report.json&quot;).write_text(json.dumps({&quot;passed&quot;:passed,&quot;duration&quot;:duration},indent=2))
+        if not passed: raise RuntimeError(&quot;Quality validation failed&quot;)
+        return str(p)</code></pre><p>This baseline QA checks duration and file size only. Add stream, resolution, silence and content checks before unattended publishing.</p></section><section id="s10"><h2>11 · CLI and resolution</h2><pre><button onclick="copyCode(this)">Copy</button><code>import argparse
+from config import Config
+from flows.video_flow import VideoGenerationFlow
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument(&quot;--topic&quot;, required=True)
+    p.add_argument(&quot;--duration&quot;, type=int, default=Config.VIDEO_DURATION)
+    p.add_argument(&quot;--format&quot;, choices=[&quot;youtube&quot;,&quot;reels&quot;,&quot;config&quot;], default=&quot;config&quot;)
+    p.add_argument(&quot;--style&quot;, choices=[&quot;documentary&quot;,&quot;educational&quot;,&quot;cinematic&quot;,&quot;storytelling&quot;], default=&quot;documentary&quot;)
+    a = p.parse_args()
+    if not 10 &lt;= a.duration &lt;= 180: p.error(&quot;Baseline supports 10–180 seconds; longer videos need chapter orchestration&quot;)
+    for key in (&quot;ANTHROPIC_API_KEY&quot;,&quot;PIXABAY_API_KEY&quot;,&quot;ELEVENLABS_API_KEY&quot;,&quot;ELEVENLABS_VOICE_ID&quot;):
+        if not getattr(Config,key,None): p.error(f&quot;Missing {key}&quot;)
+    if a.format == &quot;youtube&quot;: Config.VIDEO_WIDTH,Config.VIDEO_HEIGHT = 1920,1080
+    elif a.format == &quot;reels&quot;: Config.VIDEO_WIDTH,Config.VIDEO_HEIGHT = 1080,1920
+    Config.VIDEO_STYLE = a.style
+    print(f&quot;Resolution: {Config.VIDEO_WIDTH} x {Config.VIDEO_HEIGHT}&quot;)
+    print(VideoGenerationFlow().kickoff(inputs={&quot;topic&quot;:a.topic,&quot;duration&quot;:a.duration,&quot;publish&quot;:False}))
+if __name__ == &quot;__main__&quot;: main()</code></pre><pre><button onclick="copyCode(this)">Copy</button><code>python main.py --topic &quot;घर के वास्तु के 10 महत्वपूर्ण नियम&quot; --duration 60 --format youtube --style documentary
+python main.py --topic &quot;घर के मुख्य द्वार के वास्तु नियम&quot; --duration 30 --format reels --style educational</code></pre><p>The reference adds a config mode and defaults to it, so .env dimensions are respected unless an explicit platform is selected. Style affects script prompts, not yet editing effects.</p></section><section id="s11"><h2>12 · Test and troubleshoot</h2><pre><button onclick="copyCode(this)">Copy</button><code>python -c &quot;from flows.video_flow import VideoGenerationFlow; print(&#x27;Flow import successful&#x27;)&quot;
+python main.py --help
+ffprobe -v error -select_streams v:0 -show_entries stream=width,height,display_aspect_ratio -of default=noprint_wrappers=1 final_video.mp4</code></pre><table><tr><th>Error</th><th>Resolution</th></tr><tr><td>RAQM False</td><td>Use FFmpeg/libass instead of Pillow for Hindi captions.</td></tr><tr><td>HTTP 429</td><td>Respect Retry-After, bounded backoff, persistent cache; stop if throttling persists.</td></tr><tr><td>Missing font</td><td>Download static Noto Sans Devanagari TTF into assets/fonts; check filename.</td></tr><tr><td>OPENAI_API_KEY AttributeError</td><td>Remove old OpenAI checks; use ANTHROPIC_API_KEY.</td></tr><tr><td>Unrecognized --format / --style</td><td>Register argparse options in main.py.</td></tr><tr><td>No module flows.video_flow</td><td>Create flows/__init__.py and flows/video_flow.py; verify import.</td></tr><tr><td>Still 16:9</td><td>Explicit --format youtube overrides config. Use reels or config mode.</td></tr><tr><td>Duration mismatch</td><td>Regenerate narration if speed adjustment exceeds bounds.</td></tr><tr><td>Wrong images</td><td>Improve search queries and add visual relevance scoring.</td></tr></table><h3>Independent smoke test</h3><pre><button onclick="copyCode(this)">Copy</button><code>from pathlib import Path
+from services.media_service import MediaService
+from services.voice_service import VoiceService
+from services.video_service import VideoService
+p = Path(&quot;output/test_video&quot;)
+m,v,e = MediaService(),VoiceService(),VideoService()
+assets = m.search_photos(&quot;wooden house entrance&quot;)
+if not assets: raise RuntimeError(&quot;No media&quot;)
+photo = m.download(assets[0],p)
+audio = v.generate(&quot;घर का मुख्य द्वार साफ रखें।&quot;,p/&quot;voice.mp3&quot;)
+caption = e.create_caption(&quot;मुख्य द्वार साफ रखें&quot;,p/&quot;caption.srt&quot;)
+print(e.render_scene(photo,&quot;photo&quot;,audio,caption,p/&quot;test_video.mp4&quot;))</code></pre></section><section id="s12"><h2>13 · Professional long-form roadmap</h2><p>Generate an outline first, then each chapter independently. For a 10-minute video aim for roughly 75–120 shots, with actual pacing determined by narration. Start with five minutes after implementing chapter support.</p><table><tr><th>Stage</th><th>Implementation</th></tr><tr><td>Content director</td><td>Outline, hook, chapter budgets and closing</td></tr><tr><td>Storyboard</td><td>Chapter → shots, search queries, captions, camera effects</td></tr><tr><td>Visual QA</td><td>Claude Vision ranks candidate images; sample video frames; avoid duplicates</td></tr><tr><td>Editing</td><td>FFmpeg zoompan, xfade, acrossfade; account for transition overlap</td></tr><tr><td>Audio</td><td>ElevenLabs timestamps or forced alignment; ASS subtitles; loudnorm and music ducking</td></tr><tr><td>Recovery</td><td>SQLite job and chapter state; cache narration; retry failed shots</td></tr></table><h3>Proposed model extension</h3><pre><button onclick="copyCode(this)">Copy</button><code>class VideoShot(Scene):
+    camera_effect: Literal[&quot;static&quot;, &quot;zoom_in&quot;, &quot;zoom_out&quot;, &quot;pan_left&quot;, &quot;pan_right&quot;] = &quot;static&quot;
+    transition: Literal[&quot;cut&quot;, &quot;fade&quot;, &quot;dissolve&quot;] = &quot;cut&quot;
+class VideoChapter(BaseModel):
+    chapter_id: int
+    title: str
+    duration: float = Field(gt=0)
+    shots: list[VideoShot]
+class ProfessionalVideoPlan(BaseModel):
+    title: str
+    duration: int
+    chapters: list[VideoChapter]</code></pre><p>These models are a proposal, not connected to the baseline Flow. For Vastu, describe traditional beliefs as such rather than promising health or financial outcomes.</p></section><section id="s13"><h2>14 · Publishing and scheduling</h2><p><b>YouTube:</b> create a Google Cloud project, enable YouTube Data API v3, configure OAuth consent and desktop credentials, authenticate with youtube.upload scope, then upload with videos.insert and resumable MediaFileUpload. Default to private; API project audit and quota restrictions may apply.</p><p><b>Instagram:</b> use an eligible professional account and Meta app, obtain appropriate publishing permissions, host MP4 at an accessible HTTPS URL (for example a short-lived S3 URL), create a REELS media container, poll until FINISHED, then call media_publish. Confirm the current API version and permission names in official docs.</p><p><a href="https://developers.google.com/youtube/v3/guides/uploading_a_video">YouTube upload documentation</a> · <a href="https://developers.facebook.com/docs/instagram-platform/">Instagram platform documentation</a></p><p>Persist remote IDs, avoid duplicate uploads, keep a review gate, and use Windows Task Scheduler or a server scheduler only after the workflow is reliable. Publishing and scheduling are not implemented in the baseline.</p></section><section id="s14"><h2>15 · Learning checklist and limitations</h2><div id="checks"><label><input type="checkbox" data-i="0"> Configure Claude, Pixabay and ElevenLabs</label><label><input type="checkbox" data-i="1"> Test Hindi voice and stock media</label><label><input type="checkbox" data-i="2"> Verify libass and Hindi font</label><label><input type="checkbox" data-i="3"> Render a single scene</label><label><input type="checkbox" data-i="4"> Run complete 60-second Flow</label><label><input type="checkbox" data-i="5"> Verify 9:16 and 16:9 output</label><label><input type="checkbox" data-i="6"> Add chapter planning</label><label><input type="checkbox" data-i="7"> Implement visual relevance QA</label><label><input type="checkbox" data-i="8"> Add cinematic effects and synchronized captions</label><label><input type="checkbox" data-i="9"> Add audio normalization and branding</label><label><input type="checkbox" data-i="10"> Implement resumable jobs</label><label><input type="checkbox" data-i="11"> Test private YouTube upload</label><label><input type="checkbox" data-i="12"> Test Instagram publishing</label><label><input type="checkbox" data-i="13"> Enable scheduling after review</label></div><p class="note">This guide consolidates and slightly refactors the code from our conversation. It is not a snapshot of your local project, and the consolidated code has not been integration-tested against your API accounts or Windows environment. Keep your working files backed up; compare interfaces before replacing them. Current API pricing and platform limits have not been independently verified.</p></section></article></main><footer>Standalone reference · December 2026</footer><script>async function copyCode(b){try{await navigator.clipboard.writeText(b.nextElementSibling.textContent);b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)}catch(e){const r=document.createRange();r.selectNodeContents(b.nextElementSibling);getSelection().removeAllRanges();getSelection().addRange(r);b.textContent='Selected — Ctrl+C'}}document.querySelectorAll('[data-i]').forEach(c=>{try{c.checked=localStorage.getItem('video-guide-'+c.dataset.i)==='true';c.onchange=()=>localStorage.setItem('video-guide-'+c.dataset.i,c.checked)}catch(e){}})</script></body></html>
