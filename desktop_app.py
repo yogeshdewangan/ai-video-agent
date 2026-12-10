@@ -87,6 +87,15 @@ class Studio(tk.Tk):
                 editor.insert("1.0", path.read_text(encoding="utf-8-sig"))
             self.editors[name] = editor
             ttk.Button(tab, text="Save", command=lambda n=name: self.save(n)).pack(anchor="w")
+        auth = ttk.Frame(tabs, padding=16)
+        tabs.add(auth, text="Authentication")
+        ttk.Label(auth, text="Publishing accounts", font=("Arial",20,"bold")).pack(anchor="w")
+        ttk.Label(auth, text="Import your Google Desktop OAuth JSON, then connect YouTube. Set Instagram token and user ID in Settings.").pack(anchor="w",pady=12)
+        ttk.Button(auth,text="Import YouTube OAuth JSON",command=self.import_youtube).pack(anchor="w",pady=5)
+        ttk.Button(auth,text="Connect / test YouTube",command=lambda:self.test_auth("youtube")).pack(anchor="w",pady=5)
+        ttk.Button(auth,text="Test Instagram connection",command=lambda:self.test_auth("instagram")).pack(anchor="w",pady=5)
+        self.auth_status = ttk.Label(auth,text="Connection results appear in Activity log.")
+        self.auth_status.pack(anchor="w",pady=12)
         dashboard = ttk.Frame(tabs, padding=12)
         tabs.add(dashboard, text="Reports and publishing")
         self.report_text = scrolledtext.ScrolledText(dashboard, height=22, wrap="word")
@@ -106,6 +115,43 @@ class Studio(tk.Tk):
         ttk.Button(publish,text="Retry failed",command=lambda:self.publish_command(["--retry-all",self.publish_platform.get()])).pack(side="left")
         self.after(150, self.poll)
         self.protocol("WM_DELETE_WINDOW", self.close)
+    def import_youtube(self):
+        if self.proc and self.proc.poll() is None:
+            return
+        import json
+        from dotenv import dotenv_values
+        source = filedialog.askopenfilename(filetypes=[("JSON files","*.json")])
+        if not source:
+            return
+        try:
+            data = json.loads(Path(source).read_text(encoding="utf-8-sig"))
+            if not isinstance(data.get("installed"), dict):
+                raise ValueError("Select a Google Desktop OAuth client JSON.")
+            self.save(".env")
+            dest = ROOT / (dotenv_values(ROOT / ".env").get("YOUTUBE_CLIENT_SECRET_FILE") or "client_secret.json")
+            if dest.exists() and not messagebox.askyesno("Replace credentials","Replace the existing OAuth client file? Existing tokens are retained."):
+                return
+            if Path(source).resolve() != dest.resolve():
+                shutil.copyfile(source,dest)
+            self.auth_status.configure(text="OAuth client imported. Click Connect / test YouTube.")
+        except Exception as error:
+            messagebox.showerror("Import failed",str(error))
+
+    def test_auth(self, platform):
+        if self.proc and self.proc.poll() is None:
+            messagebox.showwarning("Running","Stop automation first.")
+            return
+        self.save(".env")
+        code = ("from dotenv import load_dotenv; load_dotenv(override=True); "
+                "from publishers.youtube import YouTubePublisher; YouTubePublisher(); print('YouTube authentication successful')"
+                if platform == "youtube" else
+                "from publishers.instagram import InstagramPublisher; p=InstagramPublisher(); p.verify_account(); p.close(); print('Instagram authentication successful')")
+        env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"
+        self.proc = subprocess.Popen([sys.executable.replace("pythonw.exe","python.exe"),"-u","-c",code],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        self.auth_status.configure(text="Connection test started. See Activity log for result.")
+        threading.Thread(target=self.read_logs,args=(self.proc,),daemon=True).start()
+
     def report_command(self, args):
         if self.proc and self.proc.poll() is None:
             messagebox.showwarning("Running","Stop worker before running report commands.")
@@ -179,7 +225,7 @@ class Studio(tk.Tk):
         threading.Thread(target=self.read_logs, args=(self.proc,), daemon=True).start()
     def read_logs(self, proc):
         from dotenv import dotenv_values
-        secrets = [v for k,v in dotenv_values(ROOT / ".env").items() if v and any(x in k for x in ("KEY","TOKEN","SECRET"))]
+        secrets = [v for k,v in dotenv_values(ROOT / ".env").items() if v and not k.endswith("_FILE") and any(x in k for x in ("KEY","TOKEN","SECRET"))]
         for line in proc.stdout:
             for secret in secrets:
                 line = line.replace(secret,"[REDACTED]")
