@@ -28,7 +28,10 @@ class YouTubePublisher:
 
         credentials = None
 
-        token_file = Path("token.json")
+        token_file = Path(os.getenv("YOUTUBE_TOKEN_FILE") or "token.json")
+        if not token_file.exists() and token_file.name == "youtube_token.json" and token_file.with_name("token.json").is_file():
+            token_file = token_file.with_name("token.json")
+        client_file = Path(os.getenv("YOUTUBE_CLIENT_SECRET_FILE") or "client_secret.json")
 
         if token_file.exists():
 
@@ -51,16 +54,18 @@ class YouTubePublisher:
 
             else:
 
+                if not client_file.is_file():
+                    raise FileNotFoundError(f"YouTube OAuth client file missing: {client_file.name}. Import it in Authentication.")
                 flow = (
                     InstalledAppFlow
                     .from_client_secrets_file(
-                        "client_secret.json",
+                        str(client_file),
                         self.SCOPES
                     )
                 )
 
                 credentials = flow.run_local_server(
-                    port=0
+                    port=0, timeout_seconds=180
                 )
 
             token_file.write_text(
