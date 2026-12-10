@@ -51,6 +51,7 @@ class JobManager:
                 if name not in columns:
                     default = " DEFAULT 'PENDING'" if name.endswith("_status") else ""
                     connection.execute(f"ALTER TABLE video_jobs ADD COLUMN {name} TEXT{default}")
+            connection.execute("CREATE TABLE IF NOT EXISTS job_events (id INTEGER PRIMARY KEY, job_id INTEGER, kind TEXT, status TEXT, occurred_at TEXT DEFAULT CURRENT_TIMESTAMP)")
             connection.execute("UPDATE video_jobs SET youtube_status='COMPLETED' WHERE youtube_id IS NOT NULL AND youtube_id != ''")
             connection.execute("UPDATE video_jobs SET youtube_status='UPLOAD_REVIEW' WHERE status IN ('UPLOADING','UPLOAD_REVIEW','COMPLETED') AND youtube_id IS NULL AND youtube_status='PENDING'")
 
@@ -59,6 +60,8 @@ class JobManager:
             raise ValueError('Unknown platform')
         with self.connect() as connection:
             connection.execute(f"UPDATE video_jobs SET {platform}_status=?, {platform}_id=COALESCE(?, {platform}_id), {platform}_error=?, updated_at=CURRENT_TIMESTAMP WHERE id=?", (status, media_id, error, job_id))
+            if status in ('COMPLETED', 'FAILED', 'UPLOAD_REVIEW'):
+                connection.execute("INSERT INTO job_events(job_id,kind,status) VALUES (?,?,?)", (job_id, platform, status))
             if platform == 'instagram' and container_id is not None:
                 connection.execute('UPDATE video_jobs SET instagram_container_id=? WHERE id=?', (container_id, job_id))
 
@@ -113,6 +116,11 @@ class JobManager:
 
         with self.connect() as connection:
 
+            old = connection.execute("SELECT video_path FROM video_jobs WHERE id=?", (job_id,)).fetchone()
+            if status == 'GENERATED' and video_path and old and not old[0]:
+                connection.execute("INSERT INTO job_events(job_id,kind,status) VALUES (?,'generation','COMPLETED')", (job_id,))
+            if status == 'FAILED' and old and not old[0] and not video_path:
+                connection.execute("INSERT INTO job_events(job_id,kind,status) VALUES (?,'generation','FAILED')", (job_id,))
             connection.execute("""
                 UPDATE video_jobs
                 SET status = ?,
