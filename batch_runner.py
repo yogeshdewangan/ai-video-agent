@@ -65,9 +65,9 @@ class BatchVideoRunner:
 
     def configure_video(self):
 
-        if not 20 <= self.duration <= 30:
+        if not 20 <= self.duration <= 25:
             raise ValueError(
-                f"Expected target duration of 20–30 seconds, "
+                f"Expected target duration of 20–25 seconds, "
                 f"but configured duration is {self.duration}"
             )
 
