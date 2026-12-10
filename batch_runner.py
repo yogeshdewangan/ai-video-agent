@@ -34,7 +34,7 @@ class BatchVideoRunner:
         self.publisher = None
 
         self.duration = int(
-            os.getenv("BATCH_VIDEO_DURATION", "30")
+            os.getenv("BATCH_VIDEO_DURATION", "25")
         )
 
         self.video_format = os.getenv(
@@ -65,9 +65,9 @@ class BatchVideoRunner:
 
     def configure_video(self):
 
-        if self.duration != 30:
+        if not 20 <= self.duration <= 30:
             raise ValueError(
-                f"Expected 30-second video, "
+                f"Expected target duration of 20–30 seconds, "
                 f"but configured duration is {self.duration}"
             )
 
@@ -198,8 +198,8 @@ class BatchVideoRunner:
             info = json.loads(probe.stdout)
             duration = float(info['format']['duration'])
             video = next(s for s in info['streams'] if s['codec_type']=='video')
-            if not 25.5 <= duration <= 34.5 or (video['width'],video['height']) != (1080,1920):
-                raise ValueError(f'Expected 30-second vertical video; found {duration:.2f}s, {video["width"]}x{video["height"]}')
+            if not 15 <= duration <= 35 or (video['width'],video['height']) != (1080,1920):
+                raise ValueError(f'Expected 15–35-second vertical video; found {duration:.2f}s, {video["width"]}x{video["height"]}')
             metadata = self.metadata(topic, video_path)
         except MediaRateLimitError as error:
             self.job_manager.update_status(job_id, 'PENDING', error=str(error))
