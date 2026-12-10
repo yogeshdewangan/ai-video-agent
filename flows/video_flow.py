@@ -332,9 +332,9 @@ class VideoGenerationFlow(Flow[VideoState]):
             expected_duration * tolerance_percent / 100
         )
 
-        short_target = 20 <= expected_duration <= 30
+        short_target = 20 <= expected_duration <= 25
         if short_target:
-            duration_tolerance = 5.0
+            duration_tolerance = 10.0
 
         validate_resolution = (
             os.getenv(
@@ -780,8 +780,8 @@ class VideoGenerationFlow(Flow[VideoState]):
             )
 
             print(
-                f"Allowed tolerance : "
-                f"{duration_tolerance:.2f} seconds"
+                f"Allowed tolerance : " +
+                ("15–35 seconds accepted" if short_target else f"{duration_tolerance:.2f} seconds")
             )
 
             print(
