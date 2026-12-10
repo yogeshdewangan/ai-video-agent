@@ -1,6 +1,6 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="AI Video Studio" Manufacturer="AI Video Studio" Version="1.0.0" UpgradeCode="E44A37C4-9A5C-4F44-B78E-17B02A29C693" Scope="perUser">
-    <MajorUpgrade DowngradeErrorMessage="A newer version is already installed." />
+  <Package Name="AI Video Studio" Manufacturer="AI Video Studio" Version="$(var.ProductVersion)" UpgradeCode="E44A37C4-9A5C-4F44-B78E-17B02A29C693" Scope="perUser">
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="INSTALLFOLDER" Name="AI Video Studio" />
