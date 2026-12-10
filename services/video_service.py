@@ -74,6 +74,9 @@ class VideoService:
             os.getenv("LOGO_MARGIN_RIGHT", "45")
         )
 
+        self.banner_text = os.getenv("CONSULTATION_TEXT", "").strip()
+        self.banner_enabled = os.getenv("CONSULTATION_ENABLED", "false").lower() == "true"
+
         # Validate logo
         if self.logo_enabled:
 
@@ -382,6 +385,17 @@ class VideoService:
                 f"[captioned]"
                 f"format=yuv420p"
                 f"[video_out]"
+            )
+
+        if self.banner_enabled and self.banner_text:
+            # Use a text file rather than interpolating user text into FFmpeg syntax.
+            (scene_dir / "consultation.txt").write_text(self.banner_text.replace("\n", " "), encoding="utf-8")
+            banner_y = max(0, int(os.getenv("CONSULTATION_TOP_MARGIN", "65")))
+            banner_size = max(12, int(os.getenv("CONSULTATION_FONT_SIZE", "44")))
+            filter_complex = filter_complex.replace("[video_out]", "[branded]") + (
+                f";[branded]drawtext=font=Arial:textfile=consultation.txt:expansion=none:"
+                f"fontsize={banner_size}:fontcolor=white:box=1:boxcolor=black@0.65:"
+                f"boxborderw=12:x=(w-tw)/2:y={banner_y}[video_out]"
             )
 
         # ======================================
