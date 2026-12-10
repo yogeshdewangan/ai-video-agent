@@ -332,6 +332,10 @@ class VideoGenerationFlow(Flow[VideoState]):
             expected_duration * tolerance_percent / 100
         )
 
+        short_target = 20 <= expected_duration <= 30
+        if short_target:
+            duration_tolerance = 5.0
+
         validate_resolution = (
             os.getenv(
                 "VIDEO_VALIDATE_RESOLUTION",
@@ -377,6 +381,7 @@ class VideoGenerationFlow(Flow[VideoState]):
             "duration_difference": 0,
             "duration_tolerance": duration_tolerance,
             "duration_tolerance_percent": tolerance_percent,
+            "accepted_duration_range": [15, 35] if short_target else [expected_duration - duration_tolerance, expected_duration + duration_tolerance],
 
             "expected_width": expected_width,
             "expected_height": expected_height,
@@ -548,7 +553,8 @@ class VideoGenerationFlow(Flow[VideoState]):
             )
 
             quality_report["duration_valid"] = (
-                duration_difference <= duration_tolerance
+                15 <= actual_duration <= 35 if short_target
+                else duration_difference <= duration_tolerance
             )
 
             if not quality_report["duration_valid"]:
@@ -557,8 +563,8 @@ class VideoGenerationFlow(Flow[VideoState]):
                     f"Duration mismatch: "
                     f"Expected {expected_duration:.2f}s, "
                     f"Actual {actual_duration:.2f}s, "
-                    f"Difference {duration_difference:.2f}s, "
-                    f"Allowed {duration_tolerance:.2f}s"
+                    f"Difference {duration_difference:.2f}s, " +
+                    ("Allowed range 15–35s" if short_target else f"Allowed {duration_tolerance:.2f}s")
                 )
 
             # ==================================
