@@ -2,7 +2,7 @@ import os
 import sys
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, scrolledtext
 import subprocess
 import threading
 import queue
@@ -72,7 +72,7 @@ class Studio(tk.Tk):
         self.stop_button.pack(side="left",padx=(0,8))
         ttk.Button(actions,text="Open videos",command=self.open_output).pack(side="left")
         ttk.Label(home,text="Activity log  •  Stop finishes the current job safely.",font=("Arial",10,"bold")).pack(anchor="w")
-        self.log = tk.Text(home, height=20, state="disabled")
+        self.log = scrolledtext.ScrolledText(home, height=20, state="disabled", wrap="word")
         self.log.pack(fill="both", expand=True, pady=8)
         self.editors = {}
         for name in (".env", "topics.txt"):
@@ -87,7 +87,7 @@ class Studio(tk.Tk):
             ttk.Button(tab, text="Save", command=lambda n=name: self.save(n)).pack(anchor="w")
         dashboard = ttk.Frame(tabs, padding=12)
         tabs.add(dashboard, text="Reports and publishing")
-        self.report_text = tk.Text(dashboard, height=22, wrap="word")
+        self.report_text = scrolledtext.ScrolledText(dashboard, height=22, wrap="word")
         controls = ttk.Frame(dashboard)
         controls.pack(fill="x")
         for label, flag in [("Today","--today"),("Yesterday","--yesterday"),("Weekly","--weekly"),("Monthly","--monthly"),("Failed","--failed"),("Pending","--pending"),("Review","--review"),("Export CSV","--export")]:
@@ -162,7 +162,7 @@ class Studio(tk.Tk):
             return
         if (yt or ig) and not messagebox.askyesno("Publish", "Publish videos to the selected accounts?"):
             return
-        for k,v in {"AUTO_PUBLISH":str(yt).lower(),"INSTAGRAM_AUTO_PUBLISH":str(ig).lower(),"BATCH_VIDEO_DURATION":"30"}.items():
+        for k,v in {"AUTO_PUBLISH":str(yt).lower(),"INSTAGRAM_AUTO_PUBLISH":str(ig).lower(),"BATCH_VIDEO_DURATION":"25"}.items():
             set_key(str(ROOT / ".env"), k, v)
         self.editors[".env"].delete("1.0","end")
         self.editors[".env"].insert("1.0",(ROOT / ".env").read_text(encoding="utf-8"))
@@ -187,9 +187,12 @@ class Studio(tk.Tk):
         self.log.configure(state="normal")
         while not self.events.empty():
             line = self.events.get_nowait()
+            follow_log = self.log.yview()[1] >= 0.99
+            follow_report = self.report_text.yview()[1] >= 0.99
             self.log.insert("end",line)
             self.report_text.insert("end",line)
-            self.log.see("end")
+            if follow_log: self.log.see("end")
+            if follow_report: self.report_text.see("end")
         self.log.configure(state="disabled")
         running = self.proc is not None and self.proc.poll() is None
         stopping = running and (ROOT / ".studio-stop").exists()
