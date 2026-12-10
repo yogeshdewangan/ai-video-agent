@@ -56,7 +56,7 @@ def create_content_crew():
         Create an engaging Hindi voice-over script.
 
         Topic: {topic}
-        Duration: {duration} seconds.
+        Duration: {duration} seconds. For targets of 20–25 seconds, keep spoken narration within 20–25 seconds; do not use the validation allowance as a script target.
         Style: {style}
 
         Requirements:
@@ -94,7 +94,7 @@ def create_content_crew():
         structured video production plan.
 
         Topic: {topic}
-        Duration: {duration} seconds.
+        Duration: {duration} seconds. For targets of 20–25 seconds, keep spoken narration within 20–25 seconds; do not use the validation allowance as a script target.
         Style: {style}
 
         Video specifications:
