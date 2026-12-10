@@ -35,6 +35,8 @@ BATCH_VIDEO_DURATION=25
 BATCH_INTERVAL_SECONDS=3600
 AUTO_PUBLISH=false
 INSTAGRAM_AUTO_PUBLISH=false
+YOUTUBE_CLIENT_SECRET_FILE=client_secret.json
+YOUTUBE_TOKEN_FILE=token.json
 YOUTUBE_PRIVACY=private
 '@ | Set-Content (Join-Path $stage '.env.example') -Encoding ascii
 & $bundled -m py_compile (Join-Path $stage 'desktop_app.py') (Join-Path $stage 'studio_worker.py')
