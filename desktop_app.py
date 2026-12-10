@@ -49,8 +49,55 @@ class Studio(tk.Tk):
                 editor.insert("1.0", path.read_text(encoding="utf-8-sig"))
             self.editors[name] = editor
             ttk.Button(tab, text="Save", command=lambda n=name: self.save(n)).pack(anchor="w")
+        dashboard = ttk.Frame(tabs, padding=12)
+        tabs.add(dashboard, text="Reports and publishing")
+        self.report_text = tk.Text(dashboard, height=22, wrap="word")
+        controls = ttk.Frame(dashboard)
+        controls.pack(fill="x")
+        for label, flag in [("Today","--today"),("Yesterday","--yesterday"),("Weekly","--weekly"),("Monthly","--monthly"),("Failed","--failed"),("Pending","--pending"),("Review","--review"),("Export CSV","--export")]:
+            ttk.Button(controls,text=label,command=lambda f=flag:self.report_command([f]+(["csv"] if f=="--export" else []))).pack(side="left")
+        self.report_text.pack(fill="both",expand=True)
+        publish = ttk.Frame(dashboard)
+        publish.pack(fill="x",pady=8)
+        self.publish_platform = tk.StringVar(value="both")
+        ttk.Combobox(publish,textvariable=self.publish_platform,values=["both","youtube","instagram"],state="readonly",width=12).pack(side="left")
+        self.publish_ids = ttk.Entry(publish,width=25)
+        self.publish_ids.pack(side="left")
+        ttk.Label(publish,text="Job IDs (space separated)").pack(side="left")
+        ttk.Button(publish,text="Publish IDs",command=self.publish_selected).pack(side="left")
+        ttk.Button(publish,text="Retry failed",command=lambda:self.publish_command(["--retry-all",self.publish_platform.get()])).pack(side="left")
         self.after(150, self.poll)
         self.protocol("WM_DELETE_WINDOW", self.close)
+    def report_command(self, args):
+        if self.proc and self.proc.poll() is None:
+            messagebox.showwarning("Running","Stop worker before running report commands.")
+            return
+        self.launch_command(args, report=True)
+
+    def publish_selected(self):
+        ids = self.publish_ids.get().split()
+        if not ids or not all(i.isdigit() for i in ids):
+            messagebox.showerror("Job IDs","Enter numeric job IDs.")
+            return
+        self.publish_command(["--publish", *ids, "--platform", self.publish_platform.get()])
+
+    def publish_command(self, args):
+        if self.proc and self.proc.poll() is None:
+            messagebox.showwarning("Running","Stop worker before publishing.")
+            return
+        if messagebox.askyesno("Publish","Publish eligible existing videos to selected accounts?"):
+            self.save(".env")
+            (ROOT / ".studio-stop").unlink(missing_ok=True)
+            self.launch_command(args, report=True)
+
+    def launch_command(self, args, report=False):
+        env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"
+        env["PATH"] = str(ROOT / "bin") + os.pathsep + env.get("PATH","")
+        self.report_text.delete("1.0","end")
+        self.proc = subprocess.Popen([sys.executable.replace("pythonw.exe","python.exe"),"-u",str(ROOT/"check_status.py"),*args],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        threading.Thread(target=self.read_logs,args=(self.proc,),daemon=True).start()
+
     def save(self, name):
         if self.proc and self.proc.poll() is None:
             messagebox.showwarning("Running", "Stop automation before changing settings.")
@@ -74,7 +121,7 @@ class Studio(tk.Tk):
         if mode != "Generate only" and not (yt or ig):
             messagebox.showerror("Settings", "Select at least one publishing platform.")
             return
-        if mode == "Upload directory only" and not Path(self.folder.get()).is_dir():
+        if mode == "Upload directory only" and (not self.folder.get().strip() or not Path(self.folder.get()).is_dir()):
             messagebox.showerror("Settings", "Select a video directory.")
             return
         if (yt or ig) and not messagebox.askyesno("Publish", "Publish videos to the selected accounts?"):
@@ -103,7 +150,9 @@ class Studio(tk.Tk):
     def poll(self):
         self.log.configure(state="normal")
         while not self.events.empty():
-            self.log.insert("end",self.events.get_nowait())
+            line = self.events.get_nowait()
+            self.log.insert("end",line)
+            self.report_text.insert("end",line)
             self.log.see("end")
         self.log.configure(state="disabled")
         self.after(150,self.poll)
