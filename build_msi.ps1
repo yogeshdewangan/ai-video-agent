@@ -1,3 +1,4 @@
+param([string]$ProductVersion = $(if ($env:GITHUB_RUN_NUMBER) { "1.0.$($env:GITHUB_RUN_NUMBER)" } else { "1.0.1" }))
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $stage = Join-Path $env:SystemDrive 'avs-payload'
@@ -14,9 +15,10 @@ if ($LASTEXITCODE) { throw 'Dependency installation failed' }
 foreach ($dir in @('agents','crews','flows','services','publishers','tools','assets')) {
     Copy-Item $dir $stage -Recurse
 }
-foreach ($file in @('desktop_app.py','studio_worker.py','batch_runner.py','config.py','models.py','llm_manager.py','main.py','check_status.py','retry_failed.py','topics.txt','requirements.txt','test_instagram_auth.py')) {
+foreach ($file in @('desktop_app.py','studio_worker.py','batch_runner.py','config.py','models.py','llm_manager.py','main.py','check_status.py','retry_failed.py','requirements.txt','test_instagram_auth.py')) {
     Copy-Item $file $stage
 }
+Copy-Item topics.txt (Join-Path $stage 'topics.example.txt')
 New-Item (Join-Path $stage 'bin') -ItemType Directory -Force | Out-Null
 foreach ($name in @('ffmpeg.exe','ffprobe.exe')) {
     Copy-Item (Get-Command $name).Source (Join-Path $stage 'bin')
@@ -48,5 +50,5 @@ if ($long) { $long | Select-Object -ExpandProperty FullName; throw 'Payload stil
 dotnet tool install --global wix --version 5.0.2
 if ($LASTEXITCODE) { throw 'WiX installation failed' }
 New-Item dist -ItemType Directory -Force | Out-Null
-wix build installer.wxs -arch x64 -d "Payload=$stage" -o dist/AI-Video-Studio-1.0.0-x64.msi
+wix build installer.wxs -arch x64 -d "Payload=$stage" -d "ProductVersion=$ProductVersion" -o "dist/AI-Video-Studio-$ProductVersion-x64.msi"
 if ($LASTEXITCODE) { throw 'MSI build failed' }
