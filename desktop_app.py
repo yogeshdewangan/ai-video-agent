@@ -10,6 +10,8 @@ import shutil
 
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
+if not (ROOT / "topics.txt").exists() and (ROOT / "topics.example.txt").exists():
+    shutil.copyfile(ROOT / "topics.example.txt", ROOT / "topics.txt")
 
 class Studio(tk.Tk):
     def __init__(self):
