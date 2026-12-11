@@ -15,9 +15,12 @@ def generate(spec):
     files = [Path(p).resolve() for p in spec["files"]]
     if not files or any(not p.is_file() for p in files):
         raise ValueError("Select existing media files")
+    from services.restrictions import load, reserve_generation
+    maximum = load()["CUSTOM_MAX_DURATION"]
     target = int(spec["duration"])
-    if not 15 <= target <= 60:
+    if not 15 <= target <= maximum:
         raise ValueError("Duration must be 15–60 seconds")
+    reserve_generation()
     root = Path(__file__).resolve().parent.parent
     out = root / "output" / ("custom_"+uuid.uuid4().hex[:12])
     out.mkdir(parents=True)
@@ -28,7 +31,7 @@ def generate(spec):
         audio = out / "voice.mp3"
         VoiceService().generate(script,audio)
         actual = duration(audio)
-        if actual > target + 10 or actual > 60:
+        if actual > target + 10 or actual > maximum:
             raise ValueError(f"Narration is {actual:.1f}s; shorten script or increase duration")
         target = max(target,actual)
     per = target / len(files)
