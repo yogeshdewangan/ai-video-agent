@@ -1,3 +1,4 @@
+from services.publishing_safety import PublishingBlocked
 import os
 import sys
 import time
@@ -42,6 +43,8 @@ def upload_directory(folder):
                 db.execute("UPDATE uploads SET status='COMPLETED',media_id=? WHERE digest=? AND platform=?",(str(media_id),digest,platform))
                 db.commit()
                 print("Published",file.name,platform,media_id)
+            except PublishingBlocked as e:
+                print('Publishing safety hold:', str(e))
             except Exception as e:
                 print("Upload failed; verify remote account before retry:",str(e))
             finally:
