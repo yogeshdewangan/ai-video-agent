@@ -26,60 +26,8 @@ class YouTubePublisher:
 
 
     def authenticate(self):
-
-        credentials = None
-
-        token_file = Path(os.getenv("YOUTUBE_TOKEN_FILE") or "token.json")
-        if not token_file.exists() and token_file.name == "youtube_token.json" and token_file.with_name("token.json").is_file():
-            token_file = token_file.with_name("token.json")
-        client_file = Path(os.getenv("YOUTUBE_CLIENT_SECRET_FILE") or "client_secret.json")
-
-        if token_file.exists():
-
-            credentials = (
-                Credentials.from_authorized_user_file(
-                    str(token_file),
-                    self.SCOPES
-                )
-            )
-
-        if not credentials or not credentials.valid:
-
-            if (
-                credentials
-                and credentials.expired
-                and credentials.refresh_token
-            ):
-
-                credentials.refresh(Request())
-
-            else:
-
-                if not client_file.is_file():
-                    raise FileNotFoundError(f"YouTube OAuth client file missing: {client_file.name}. Import it in Authentication.")
-                flow = (
-                    InstalledAppFlow
-                    .from_client_secrets_file(
-                        str(client_file),
-                        self.SCOPES
-                    )
-                )
-
-                credentials = flow.run_local_server(
-                    port=0, timeout_seconds=180
-                )
-
-            token_file.write_text(
-                credentials.to_json(),
-                encoding="utf-8"
-            )
-
-        return build(
-            "youtube",
-            "v3",
-            credentials=credentials
-        )
-
+        from services.youtube_oauth import credentials
+        return build("youtube", "v3", credentials=credentials())
 
     @guarded("youtube")
     def upload(
