@@ -22,12 +22,15 @@ from publishers.instagram import InstagramPublisher
 
 
 load_dotenv(override=True)
+from services.restrictions import apply, reserve_generation, GenerationBlocked
+apply()
 
 
 class BatchVideoRunner:
 
     def __init__(self):
 
+        apply()
         self.topics_file = Path("topics.txt")
 
         self.job_manager = JobManager()
@@ -193,6 +196,7 @@ class BatchVideoRunner:
             if not video_path or not Path(video_path).is_file():
                 if video_path or job['youtube_id'] or job['instagram_id']:
                     raise FileNotFoundError('Previously generated video missing; restore it before retrying')
+                reserve_generation()
                 self.job_manager.update_status(job_id, 'PROCESSING')
                 video_path = self.generate_video(topic)
                 self.job_manager.update_status(job_id, 'GENERATED', video_path=video_path)
@@ -205,6 +209,9 @@ class BatchVideoRunner:
             if not 15 <= duration <= 35 or (video['width'],video['height']) != (1080,1920):
                 raise ValueError(f'Expected 15–35-second vertical video; found {duration:.2f}s, {video["width"]}x{video["height"]}')
             metadata = self.metadata(topic, video_path)
+        except GenerationBlocked as error:
+            print(str(error))
+            return
         except MediaRateLimitError as error:
             self.job_manager.update_status(job_id, 'PENDING', error=str(error))
             time.sleep(error.retry_after)
