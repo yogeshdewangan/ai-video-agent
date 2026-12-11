@@ -28,6 +28,8 @@ def guarded(platform):
     def decorate(fn):
         @functools.wraps(fn)
         def wrapped(self, video_file, *args, **kwargs):
+            from services.restrictions import apply
+            policy = apply()
             prefix = platform.upper()
             if os.getenv(prefix + "_PUBLISH_ALLOWED", "false").lower() != "true":
                 raise PublishingBlocked(platform + ": publishing disabled by safety settings")
@@ -61,7 +63,7 @@ def guarded(platform):
                 return result
             except Exception:
                 with connect() as db:
-                    db.execute("INSERT OR REPLACE INTO pauses VALUES (?,?)", (platform,time.time()+86400))
+                    db.execute("INSERT OR REPLACE INTO pauses VALUES (?,?)", (platform,time.time()+policy['UPLOAD_COOLDOWN_HOURS']*3600))
                 raise
         return wrapped
     return decorate
