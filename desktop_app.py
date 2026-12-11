@@ -165,6 +165,8 @@ class Studio(tk.Tk):
         ttk.Button(auth,text="Sign in with Google",command=lambda:self.test_auth("youtube_oauth")).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Test YouTube connection",command=lambda:self.test_auth("youtube")).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Use existing YouTube credentials",command=self.use_legacy_youtube).pack(anchor="w",pady=5)
+        ttk.Button(auth,text="Continue with Facebook",command=lambda:self.test_auth("meta_oauth")).pack(anchor="w",pady=5)
+        ttk.Button(auth,text="Use existing Instagram credentials",command=self.use_legacy_instagram).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Test Instagram connection",command=lambda:self.test_auth("instagram")).pack(anchor="w",pady=5)
         self.auth_status = ttk.Label(auth,text="Connection results appear in Activity log.")
         self.auth_status.pack(anchor="w",pady=12)
@@ -318,7 +320,7 @@ Channel upload limits are separate from API quotas. Never bypass either."""),
 3. In Graph API Explorer select your app and obtain a user token with granted pages_show_list, pages_read_engagement, instagram_basic and instagram_content_publish permissions. Additional access or app review may be required.
 4. Run GET /me/accounts?fields=id,name,access_token,instagram_business_account{id,username}
 5. Find the correct Page. Copy its Page access token and the nested Instagram account ID, not the Page ID.
-6. Set INSTAGRAM_ACCESS_TOKEN and INSTAGRAM_USER_ID in Settings, save, then use Authentication > Test Instagram connection.
+For browser login, configure META_OAUTH_BROKER_URL with your deployed HTTPS broker and click Continue with Facebook.\n6. Set INSTAGRAM_ACCESS_TOKEN and INSTAGRAM_USER_ID in Settings, save, then use Authentication > Test Instagram connection.
 7. Check GET /YOUR_IG_ID/content_publishing_limit?fields=quota_usage,config using the appropriate token.
 Keep INSTAGRAM_AUTO_PUBLISH=false and INSTAGRAM_PUBLISH_ALLOWED=false until the account is healthy and access verified.
 If the nested Instagram account is missing, check account linkage, permissions and account restrictions. Do not bypass a suspension.
@@ -422,6 +424,14 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
             TOKEN.unlink(missing_ok=True)
             self.test_auth("youtube")
 
+    def use_legacy_instagram(self):
+        if self.proc and self.proc.poll() is None:
+            return
+        if messagebox.askyesno("Switch authentication","Disconnect browser authorization locally and use the configured Instagram account?"):
+            from services.meta_oauth import TOKEN
+            TOKEN.unlink(missing_ok=True)
+            self.test_auth("instagram")
+
     def test_auth(self, platform):
         if self.proc and self.proc.poll() is None:
             messagebox.showwarning("Running","Stop automation first.")
@@ -431,6 +441,8 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
                 "from publishers.youtube import YouTubePublisher; YouTubePublisher(); print('YouTube authentication successful')"
                 if platform == "youtube" else
                 "from publishers.instagram import InstagramPublisher; p=InstagramPublisher(); p.verify_account(); p.close(); print('Instagram authentication successful')")
+        if platform == "meta_oauth":
+            code = "from dotenv import load_dotenv; load_dotenv(override=True); from services.meta_oauth import connect; connect()"
         if platform == "youtube_oauth":
             code = "from dotenv import load_dotenv; load_dotenv(override=True); from services.youtube_oauth import connect; connect()"
         env = os.environ.copy()
