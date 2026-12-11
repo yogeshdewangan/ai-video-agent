@@ -1,0 +1,92 @@
+"""Conservative local publishing guard shared by all upload entry points."""
+import os
+import time
+import sqlite3
+import hashlib
+import functools
+import argparse
+from pathlib import Path
+
+class PublishingBlocked(RuntimeError):
+    pass
+
+def digest(file):
+    with open(file, "rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+def connect():
+    path = Path(__file__).resolve().parent.parent / "database" / "publishing_safety.db"
+    path.parent.mkdir(exist_ok=True)
+    db = sqlite3.connect(path, timeout=30)
+    db.execute("CREATE TABLE IF NOT EXISTS attempts (platform TEXT, digest TEXT, ts REAL, state TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS approvals (platform TEXT, digest TEXT, PRIMARY KEY(platform,digest))")
+    db.execute("CREATE TABLE IF NOT EXISTS pauses (platform TEXT PRIMARY KEY, until REAL)")
+    db.commit()
+    return db
+
+def guarded(platform):
+    def decorate(fn):
+        @functools.wraps(fn)
+        def wrapped(self, video_file, *args, **kwargs):
+            prefix = platform.upper()
+            if os.getenv(prefix + "_PUBLISH_ALLOWED", "false").lower() != "true":
+                raise PublishingBlocked(platform + ": publishing disabled by safety settings")
+            limit = min(2, max(1, int(os.getenv(prefix + "_DAILY_UPLOAD_LIMIT", "2"))))
+            interval = max(21600, int(os.getenv(prefix + "_MIN_UPLOAD_INTERVAL_SECONDS", "21600")))
+            key = digest(video_file)
+            now = time.time()
+            with connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                if db.execute("SELECT 1 FROM pauses WHERE platform=?", (platform,)).fetchone():
+                    raise PublishingBlocked(platform + ": paused; review account and explicitly resume")
+                if db.execute("SELECT 1 FROM attempts WHERE platform=? AND digest=?", (platform,key)).fetchone():
+                    raise PublishingBlocked("Video already attempted; verify remotely before any further action")
+                if not db.execute("SELECT 1 FROM approvals WHERE platform=? AND digest=?", (platform,key)).fetchone():
+                    raise PublishingBlocked("Manual approval required for this video")
+                count, last = db.execute("SELECT count(*),max(ts) FROM attempts WHERE platform=? AND ts>?", (platform,now-86400)).fetchone()
+                if count >= limit or (last is not None and now-last < interval):
+                    raise PublishingBlocked(platform + ": local publishing limit or interval reached")
+                db.execute("INSERT INTO attempts VALUES (?,?,?,?)", (platform,key,now,"REVIEW"))
+                db.execute("DELETE FROM approvals WHERE platform=? AND digest=?", (platform,key))
+            try:
+                if platform == "instagram":
+                    quota = self.get_publishing_limit()["data"][0]
+                    if int(quota["quota_usage"]) >= int(quota["config"]["quota_total"])-1:
+                        raise PublishingBlocked("Instagram quota exhausted or safety reserve reached")
+                result = fn(self, video_file, *args, **kwargs)
+                if not result:
+                    raise RuntimeError("Missing remote media ID")
+                with connect() as db:
+                    db.execute("UPDATE attempts SET state='COMPLETED' WHERE platform=? AND digest=?", (platform,key))
+                return result
+            except Exception:
+                with connect() as db:
+                    db.execute("INSERT OR REPLACE INTO pauses VALUES (?,?)", (platform,time.time()+86400))
+                raise
+        return wrapped
+    return decorate
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=["approve","resume","status"])
+    parser.add_argument("platform", choices=["youtube","instagram"])
+    parser.add_argument("file", nargs="?")
+    args = parser.parse_args()
+    with connect() as db:
+        if args.action == "approve":
+            if not args.file:
+                parser.error("Provide the reviewed MP4 path")
+            db.execute("INSERT OR IGNORE INTO approvals VALUES (?,?)",(args.platform,digest(args.file)))
+            print("Approved exact video file. Review content, rights and disclosures before publishing.")
+        elif args.action == "resume":
+            row = db.execute("SELECT until FROM pauses WHERE platform=?", (args.platform,)).fetchone()
+            if row and row[0] > time.time():
+                parser.error("Minimum 24-hour cooldown has not elapsed")
+            db.execute("DELETE FROM pauses WHERE platform=?", (args.platform,))
+            print("Pause cleared. Only resume after verifying account restrictions are resolved.")
+        else:
+            print("Attempts in last 24 hours:",db.execute("SELECT count(*) FROM attempts WHERE platform=? AND ts>?",(args.platform,time.time()-86400)).fetchone()[0])
+            print("Paused:",bool(db.execute("SELECT 1 FROM pauses WHERE platform=?",(args.platform,)).fetchone()))
+
+if __name__ == "__main__":
+    main()
