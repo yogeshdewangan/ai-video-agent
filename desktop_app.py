@@ -162,7 +162,9 @@ class Studio(tk.Tk):
         ttk.Label(auth, text="Publishing accounts", font=("Arial",20,"bold")).pack(anchor="w")
         ttk.Label(auth, text="Import your Google Desktop OAuth JSON, then connect YouTube. Set Instagram token and user ID in Settings.").pack(anchor="w",pady=12)
         ttk.Button(auth,text="Import YouTube OAuth JSON",command=self.import_youtube).pack(anchor="w",pady=5)
-        ttk.Button(auth,text="Connect / test YouTube",command=lambda:self.test_auth("youtube")).pack(anchor="w",pady=5)
+        ttk.Button(auth,text="Sign in with Google",command=lambda:self.test_auth("youtube_oauth")).pack(anchor="w",pady=5)
+        ttk.Button(auth,text="Test YouTube connection",command=lambda:self.test_auth("youtube")).pack(anchor="w",pady=5)
+        ttk.Button(auth,text="Use existing YouTube credentials",command=self.use_legacy_youtube).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Test Instagram connection",command=lambda:self.test_auth("instagram")).pack(anchor="w",pady=5)
         self.auth_status = ttk.Label(auth,text="Connection results appear in Activity log.")
         self.auth_status.pack(anchor="w",pady=12)
@@ -301,7 +303,7 @@ Follow Pexels API terms, attribution and licensing requirements."""),
 2. Enable YouTube Data API v3 in APIs & Services.
 3. Configure Google Auth Platform consent, audience and required test users if applicable.
 4. Create an OAuth client of type Desktop app and download its JSON.
-5. In Authentication, choose Import YouTube OAuth JSON, then Connect / test YouTube.
+5. In Authentication, choose Import YouTube OAuth JSON, then Sign in with Google.
 6. Sign in to the intended channel and grant the requested access.
 Settings:
 YOUTUBE_CLIENT_SECRET_FILE=client_secret.json
@@ -408,9 +410,17 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
                 return
             if Path(source).resolve() != dest.resolve():
                 shutil.copyfile(source,dest)
-            self.auth_status.configure(text="OAuth client imported. Click Connect / test YouTube.")
+            self.auth_status.configure(text="OAuth client imported. Click Sign in with Google.")
         except Exception as error:
             messagebox.showerror("Import failed",str(error))
+
+    def use_legacy_youtube(self):
+        if self.proc and self.proc.poll() is None:
+            return
+        if messagebox.askyesno("Switch authentication","Disconnect browser authorization locally and use the existing configured token? Verify that it belongs to your intended channel."):
+            from services.youtube_oauth import TOKEN
+            TOKEN.unlink(missing_ok=True)
+            self.test_auth("youtube")
 
     def test_auth(self, platform):
         if self.proc and self.proc.poll() is None:
@@ -421,6 +431,8 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
                 "from publishers.youtube import YouTubePublisher; YouTubePublisher(); print('YouTube authentication successful')"
                 if platform == "youtube" else
                 "from publishers.instagram import InstagramPublisher; p=InstagramPublisher(); p.verify_account(); p.close(); print('Instagram authentication successful')")
+        if platform == "youtube_oauth":
+            code = "from dotenv import load_dotenv; load_dotenv(override=True); from services.youtube_oauth import connect; connect()"
         env = os.environ.copy()
         env["PYTHONUTF8"] = "1"
         self.proc = subprocess.Popen([sys.executable.replace("pythonw.exe","python.exe"),"-u","-c",code],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
