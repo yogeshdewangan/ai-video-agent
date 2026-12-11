@@ -184,11 +184,80 @@ class Studio(tk.Tk):
         ttk.Label(publish,text="Job IDs (space separated)").pack(side="left")
         ttk.Button(publish,text="Publish IDs",command=self.publish_selected).pack(side="left")
         ttk.Button(publish,text="Retry failed",command=lambda:self.publish_command(["--retry-all",self.publish_platform.get()])).pack(side="left")
+        restrictions = ttk.Frame(tabs.content,padding=12)
+        tabs.add(restrictions,text="Restrictions")
+        self.build_restrictions(restrictions)
         help_tab = ttk.Frame(tabs.content,padding=12)
         tabs.add(help_tab,text="Help & Setup")
         self.build_help(help_tab)
         self.after(150, self.poll)
         self.protocol("WM_DELETE_WINDOW", self.close)
+    def build_restrictions(self,parent):
+        from services.restrictions import load, FIELDS, FLAGS
+        ttk.Label(parent,text="Restrictions & Compliance",font=("Arial",20,"bold")).pack(anchor="w")
+        ttk.Label(parent,text="Saved limits override .env. Platform rules still apply. Stop automation before editing.").pack(anchor="w",pady=6)
+        canvas = tk.Canvas(parent,bg="#111c30",highlightthickness=0)
+        scroll = ttk.Scrollbar(parent,orient="vertical",command=canvas.yview)
+        scroll.pack(side="right",fill="y")
+        canvas.pack(fill="both",expand=True)
+        canvas.configure(yscrollcommand=scroll.set)
+        form = ttk.Frame(canvas)
+        window = canvas.create_window((0,0),window=form,anchor="nw")
+        form.bind("<Configure>",lambda e:canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>",lambda e:canvas.itemconfigure(window,width=e.width))
+        values = load()
+        self.restriction_vars = {}
+        for key,(default,low,high) in FIELDS.items():
+            row = ttk.Frame(form)
+            row.pack(fill="x",pady=4)
+            ttk.Label(row,text=key.replace("_"," ").title()).pack(side="left")
+            var = tk.StringVar(value=str(values[key]))
+            self.restriction_vars[key] = var
+            ttk.Spinbox(row,from_=low,to=high,textvariable=var,width=10).pack(side="right")
+            ttk.Label(row,text=f"{low}–{high}").pack(side="right",padx=10)
+        for key in FLAGS:
+            var = tk.BooleanVar(value=values[key])
+            self.restriction_vars[key] = var
+            ttk.Checkbutton(form,text=key.replace("_"," ").title(),variable=var).pack(anchor="w",pady=5)
+        ttk.Label(form,text="Fixed protections: manual approval, duplicate blocking, Instagram quota check, 15–35s faceless output.",wraplength=650).pack(anchor="w",pady=8)
+        ttk.Button(form,text="Save restrictions",style="Start.TButton",command=self.save_restrictions).pack(anchor="w",pady=8)
+        ttk.Button(form,text="Approve reviewed video for YouTube",command=lambda:self.approve_media("youtube")).pack(anchor="w")
+        ttk.Button(form,text="Approve reviewed video for Instagram",command=lambda:self.approve_media("instagram")).pack(anchor="w")
+        ttk.Button(form,text="Resume YouTube after account review",command=lambda:self.resume_platform("youtube")).pack(anchor="w")
+        ttk.Button(form,text="Resume Instagram after account review",command=lambda:self.resume_platform("instagram")).pack(anchor="w")
+
+    def save_restrictions(self):
+        from services.restrictions import save
+        if self.proc and self.proc.poll() is None:
+            messagebox.showwarning("Running","Stop automation before changing restrictions.")
+            return
+        try:
+            save({k:v.get() for k,v in self.restriction_vars.items()})
+            messagebox.showinfo("Saved","Restrictions saved. They override managed .env values.")
+        except Exception as error:
+            messagebox.showerror("Restrictions",str(error))
+
+    def approve_media(self,platform):
+        from services.publishing_safety import connect,digest
+        file = filedialog.askopenfilename(filetypes=[("MP4","*.mp4")])
+        if file and messagebox.askyesno("Content review","Confirm you reviewed the video, rights, accuracy and required disclosures."):
+            with connect() as db:
+                db.execute("INSERT OR IGNORE INTO approvals VALUES (?,?)",(platform,digest(file)))
+            messagebox.showinfo("Approved","Exact video approved for "+platform)
+
+    def resume_platform(self,platform):
+        import time
+        from services.publishing_safety import connect
+        if not messagebox.askyesno("Account review","Confirm the platform has restored access and all account restrictions are resolved."):
+            return
+        with connect() as db:
+            row = db.execute("SELECT until FROM pauses WHERE platform=?",(platform,)).fetchone()
+            if row and row[0]>time.time():
+                messagebox.showwarning("Cooldown","Minimum cooldown has not elapsed.")
+                return
+            db.execute("DELETE FROM pauses WHERE platform=?",(platform,))
+        messagebox.showinfo("Resumed",platform+" pause cleared.")
+
     def build_help(self, parent):
         import webbrowser
         ttk.Label(parent,text="API credentials and setup guide",font=("Arial",18,"bold")).pack(anchor="w")
@@ -408,6 +477,11 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         mode = self.mode.get()
         yt = self.yt.get() and mode != "Generate only"
         ig = self.ig.get() and mode != "Generate only"
+        from services.restrictions import load
+        policy = load()
+        if (yt and not policy["YOUTUBE_PUBLISH_ALLOWED"]) or (ig and not policy["INSTAGRAM_PUBLISH_ALLOWED"]):
+            messagebox.showerror("Restrictions","Selected platform is disabled in Restrictions.")
+            return
         if mode != "Generate only" and not (yt or ig):
             messagebox.showerror("Settings", "Select at least one publishing platform.")
             return
@@ -416,7 +490,7 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
             return
         if (yt or ig) and not messagebox.askyesno("Publish", "Publish videos to the selected accounts?"):
             return
-        for k,v in {"AUTO_PUBLISH":str(yt).lower(),"INSTAGRAM_AUTO_PUBLISH":str(ig).lower(),"BATCH_VIDEO_DURATION":"25"}.items():
+        for k,v in {"AUTO_PUBLISH":str(yt).lower(),"INSTAGRAM_AUTO_PUBLISH":str(ig).lower()}.items():
             set_key(str(ROOT / ".env"), k, v)
         self.editors[".env"].delete("1.0","end")
         self.editors[".env"].insert("1.0",(ROOT / ".env").read_text(encoding="utf-8"))
