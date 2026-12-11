@@ -13,12 +13,42 @@ os.chdir(ROOT)
 if not (ROOT / "topics.txt").exists() and (ROOT / "topics.example.txt").exists():
     shutil.copyfile(ROOT / "topics.example.txt", ROOT / "topics.txt")
 
+class SidebarPages(tk.Frame):
+    def __init__(self, master):
+        super().__init__(master,bg="#0b1120")
+        self.nav = tk.Frame(self,bg="#111827",width=210)
+        self.nav.pack(side="left",fill="y")
+        self.nav.pack_propagate(False)
+        tk.Label(self.nav,text="WORKSPACE",bg="#111827",fg="#94a3b8",font=("Arial",10,"bold"),anchor="w").pack(fill="x",padx=20,pady=(24,12))
+        self.content = tk.Frame(self,bg="#0b1120")
+        self.content.pack(side="left",fill="both",expand=True,padx=(20,0))
+        self.pages = []
+        self.buttons = []
+        tk.Label(self.nav,text="AI VIDEO STUDIO\nCreator workspace",justify="left",bg="#111827",fg="#94a3b8",font=("Arial",10)).pack(side="bottom",anchor="w",padx=20,pady=20)
+
+    def add(self, page, text):
+        index = len(self.pages)
+        self.pages.append(page)
+        button = tk.Button(self.nav,text=text,anchor="w",padx=18,pady=13,relief="flat",bd=0,highlightthickness=0,bg="#111827",fg="#cbd5e1",activebackground="#26354e",activeforeground="white",font=("Arial",11,"bold"),cursor="hand2",command=lambda:self.select(index))
+        button.pack(fill="x",padx=10,pady=3)
+        self.buttons.append(button)
+        if index == 0:
+            self.select(0)
+
+    def select(self,index):
+        for page in self.pages:
+            page.pack_forget()
+        for i,button in enumerate(self.buttons):
+            button.configure(bg="#4338ca" if i==index else "#111827",fg="white" if i==index else "#cbd5e1")
+        self.pages[index].pack(in_=self.content,fill="both",expand=True)
+
+
 class Studio(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("AI Video Studio")
-        self.geometry("1180x800")
-        self.minsize(950, 680)
+        self.geometry("1320x860")
+        self.minsize(1100, 740)
         self.configure(bg="#0b1220")
         self.option_add("*Font", "Arial 10")
         style = ttk.Style(self)
@@ -26,10 +56,10 @@ class Studio(tk.Tk):
         style.configure(".", background="#111c30", foreground="#e2e8f0", fieldbackground="#1e293b", bordercolor="#334155", font=("Arial", 10))
         style.configure("TFrame", background="#111c30")
         style.configure("TLabel", background="#111c30", foreground="#e2e8f0")
-        style.configure("TButton", padding=(14,9), background="#24344d", foreground="#f8fafc")
+        style.configure("TButton", padding=(12,10), background="#26354e", foreground="#f8fafc", borderwidth=0, relief="flat", focusthickness=0)
         style.map("TButton", background=[("active","#354965"),("disabled","#182438")], foreground=[("disabled","#64748b")])
-        style.configure("Start.TButton", background="#087f65", foreground="white", font=("Arial",11,"bold"))
-        style.map("Start.TButton", background=[("disabled","#24344d"),("active","#0a9879")])
+        style.configure("Start.TButton", background="#4f46e5", foreground="white", font=("Arial",11,"bold"))
+        style.map("Start.TButton", background=[("disabled","#24344d"),("active","#6366f1")])
         style.configure("Stop.TButton", background="#b91c36", foreground="white", font=("Arial",11,"bold"))
         style.map("Stop.TButton", background=[("disabled","#24344d"),("active","#e11d48")])
         style.configure("TNotebook", background="#0b1220", borderwidth=0)
@@ -43,6 +73,10 @@ class Studio(tk.Tk):
         self.option_add("*Text.foreground", "#dbeafe")
         self.option_add("*Text.insertBackground", "#ffffff")
         self.option_add("*Text.relief", "flat")
+        self.option_add("*Text.borderWidth", 0)
+        self.option_add("*Text.highlightThickness", 0)
+        self.option_add("*Text.padX", 12)
+        self.option_add("*Text.padY", 10)
         header = tk.Frame(self,bg="#0b1220",padx=24,pady=18)
         header.pack(fill="x")
         tk.Label(header,text="AI  /  VIDEO STUDIO",font=("Arial",24,"bold"),fg="#f8fafc",bg="#0b1220").pack(side="left")
@@ -51,16 +85,25 @@ class Studio(tk.Tk):
         tk.Label(self,text="CREATE   /   AUTOMATE   /   PUBLISH",fg="#93a9cc",bg="#0b1220",font=("Arial",10,"bold"),anchor="w",padx=26).pack(fill="x")
         self.proc = None
         self.events = queue.Queue()
-        self.mode = tk.StringVar(value="Generate and publish")
+        self.mode = tk.StringVar(value="Generate only")
         self.yt = tk.BooleanVar(value=False)
         self.ig = tk.BooleanVar(value=False)
         self.folder = tk.StringVar()
-        tabs = ttk.Notebook(self)
+        tabs = SidebarPages(self)
         tabs.pack(fill="both", expand=True, padx=12, pady=12)
-        home = ttk.Frame(tabs, padding=16)
+        home = ttk.Frame(tabs.content, padding=16)
         tabs.add(home, text="Automation")
         ttk.Label(home, text="Automation workspace", font=("Arial", 20,"bold")).pack(anchor="w")
-        ttk.Label(home,text="Choose a workflow and publishing destinations.").pack(anchor="w",pady=(2,12))
+        ttk.Label(home,text="Create original short-form videos and review before publishing.").pack(anchor="w",pady=(4,16))
+        cards = tk.Frame(home,bg="#111c30")
+        cards.pack(fill="x",pady=(0,18))
+        for heading, value, detail in [("OUTPUT","1080 × 1920","Vertical Full HD"),("TARGET","20–25 sec","Faceless workflow"),("PUBLISHING","Opt-in","Review account restrictions")]:
+            tile = tk.Frame(cards,bg="#1e293b",padx=14,pady=12)
+            tile.pack(side="left",fill="x",expand=True,padx=(0,8))
+            tk.Label(tile,text=heading,bg="#1e293b",fg="#94a3b8",font=("Arial",9,"bold")).pack(anchor="w")
+            tk.Label(tile,text=value,bg="#1e293b",fg="#f8fafc",font=("Arial",17,"bold")).pack(anchor="w",pady=5)
+            tk.Label(tile,text=detail,bg="#1e293b",fg="#a5b4fc",font=("Arial",10)).pack(anchor="w")
+        ttk.Label(home,text="WORKFLOW",font=("Arial",10,"bold")).pack(anchor="w")
         ttk.Combobox(home, textvariable=self.mode, state="readonly", values=["Generate and publish", "Generate only", "Upload directory only"]).pack(fill="x", pady=8)
         ttk.Checkbutton(home, text="YouTube", variable=self.yt).pack(anchor="w")
         ttk.Checkbutton(home, text="Instagram", variable=self.ig).pack(anchor="w")
@@ -78,16 +121,17 @@ class Studio(tk.Tk):
         self.log.pack(fill="both", expand=True, pady=8)
         self.editors = {}
         for name in (".env", "topics.txt"):
-            tab = ttk.Frame(tabs, padding=12)
+            tab = ttk.Frame(tabs.content, padding=12)
             tabs.add(tab, text="Settings" if name == ".env" else "Topics")
-            editor = tk.Text(tab, undo=True, wrap="none")
+            ttk.Label(tab,text="Configuration" if name==".env" else "Video topics",font=("Arial",20,"bold")).pack(anchor="w",pady=(0,12))
+            editor = scrolledtext.ScrolledText(tab, undo=True, wrap="word")
             editor.pack(fill="both", expand=True)
             path = ROOT / name
             if path.exists():
                 editor.insert("1.0", path.read_text(encoding="utf-8-sig"))
             self.editors[name] = editor
             ttk.Button(tab, text="Save", command=lambda n=name: self.save(n)).pack(anchor="w")
-        custom = ttk.Frame(tabs, padding=12)
+        custom = ttk.Frame(tabs.content, padding=12)
         tabs.add(custom,text="Custom media")
         ttk.Label(custom,text="Create a Short or Reel from your media",font=("Arial",18,"bold")).pack(anchor="w")
         self.custom_files = []
@@ -113,7 +157,7 @@ class Studio(tk.Tk):
         ttk.Button(controls_custom,text="Generate local video",command=self.generate_custom).pack(side="left")
         ttk.Button(controls_custom,text="Open videos",command=self.open_output).pack(side="left")
         ttk.Label(custom,text="Exports 1080 x 1920 MP4. Original clip audio is muted. Progress appears in Activity log.").pack(anchor="w")
-        auth = ttk.Frame(tabs, padding=16)
+        auth = ttk.Frame(tabs.content, padding=16)
         tabs.add(auth, text="Authentication")
         ttk.Label(auth, text="Publishing accounts", font=("Arial",20,"bold")).pack(anchor="w")
         ttk.Label(auth, text="Import your Google Desktop OAuth JSON, then connect YouTube. Set Instagram token and user ID in Settings.").pack(anchor="w",pady=12)
@@ -122,14 +166,15 @@ class Studio(tk.Tk):
         ttk.Button(auth,text="Test Instagram connection",command=lambda:self.test_auth("instagram")).pack(anchor="w",pady=5)
         self.auth_status = ttk.Label(auth,text="Connection results appear in Activity log.")
         self.auth_status.pack(anchor="w",pady=12)
-        dashboard = ttk.Frame(tabs, padding=12)
+        dashboard = ttk.Frame(tabs.content, padding=12)
         tabs.add(dashboard, text="Reports and publishing")
         self.report_text = scrolledtext.ScrolledText(dashboard, height=22, wrap="word")
         controls = ttk.Frame(dashboard)
         controls.pack(fill="x")
         for label, flag in [("Today","--today"),("Yesterday","--yesterday"),("Weekly","--weekly"),("Monthly","--monthly"),("Failed","--failed"),("Pending","--pending"),("Review","--review"),("Export CSV","--export")]:
-            ttk.Button(controls,text=label,command=lambda f=flag:self.report_command([f]+(["csv"] if f=="--export" else []))).pack(side="left")
-        self.report_text.pack(fill="both",expand=True)
+            ttk.Button(controls,text=label,command=lambda f=flag:self.report_command([f]+(["csv"] if f=="--export" else []))).grid(row=0 if flag in ("--today","--yesterday","--weekly","--monthly") else 1,column=(["--today","--yesterday","--weekly","--monthly","--failed","--pending","--review","--export"].index(flag)%4),sticky="ew",padx=3,pady=3)
+        for column in range(4): controls.columnconfigure(column,weight=1)
+        self.report_text.pack(fill="both",expand=True,pady=10)
         publish = ttk.Frame(dashboard)
         publish.pack(fill="x",pady=8)
         self.publish_platform = tk.StringVar(value="both")
@@ -139,7 +184,7 @@ class Studio(tk.Tk):
         ttk.Label(publish,text="Job IDs (space separated)").pack(side="left")
         ttk.Button(publish,text="Publish IDs",command=self.publish_selected).pack(side="left")
         ttk.Button(publish,text="Retry failed",command=lambda:self.publish_command(["--retry-all",self.publish_platform.get()])).pack(side="left")
-        help_tab = ttk.Frame(tabs,padding=12)
+        help_tab = ttk.Frame(tabs.content,padding=12)
         tabs.add(help_tab,text="Help & Setup")
         self.build_help(help_tab)
         self.after(150, self.poll)
