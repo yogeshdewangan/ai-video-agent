@@ -1,3 +1,4 @@
+from services.publishing_safety import guarded
 
 import os
 import time
@@ -458,6 +459,7 @@ class InstagramPublisher:
     # ==========================================
 
 
+    @guarded("instagram")
     def upload(
         self,
         video_file,
