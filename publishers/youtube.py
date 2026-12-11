@@ -1,3 +1,4 @@
+from services.publishing_safety import guarded
 
 import os
 
@@ -80,6 +81,7 @@ class YouTubePublisher:
         )
 
 
+    @guarded("youtube")
     def upload(
         self,
         video_file,
