@@ -16,13 +16,8 @@ class InstagramPublisher:
 
     def __init__(self):
 
-        self.access_token = os.getenv(
-            "INSTAGRAM_ACCESS_TOKEN"
-        )
-
-        self.user_id = os.getenv(
-            "INSTAGRAM_USER_ID"
-        )
+        from services.meta_oauth import credentials
+        self.access_token, self.user_id = credentials()
 
         self.api_version = os.getenv(
             "META_API_VERSION",
