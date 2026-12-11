@@ -157,6 +157,22 @@ class Studio(tk.Tk):
         ttk.Button(controls_custom,text="Generate local video",command=self.generate_custom).pack(side="left")
         ttk.Button(controls_custom,text="Open videos",command=self.open_output).pack(side="left")
         ttk.Label(custom,text="Exports 1080 x 1920 MP4. Original clip audio is muted. Progress appears in Activity log.").pack(anchor="w")
+        animation = ttk.Frame(tabs.content, padding=16)
+        tabs.add(animation,text="AI Animation")
+        ttk.Label(animation,text="Cloud Animation Studio",font=("Arial",20,"bold")).pack(anchor="w")
+        ttk.Label(animation,text="Original block-style stories. Cloud images and selected motion clips; no dedicated GPU required.",wraplength=650).pack(anchor="w",pady=8)
+        self.animation_topic = scrolledtext.ScrolledText(animation,height=5,wrap="word")
+        self.animation_topic.pack(fill="x")
+        self.animation_language = tk.StringVar(value="English")
+        self.animation_duration = tk.StringVar(value="60")
+        self.animation_motion = tk.StringVar(value="1")
+        self.animation_budget = tk.StringVar(value="100")
+        for label,var,values in [("Language",self.animation_language,["English","Hindi","Tamil","Telugu","Kannada"]),("Target seconds",self.animation_duration,["15","30","45","60","90"]),("Animated clips (5 seconds each)",self.animation_motion,["0","1","2","3"]),("Estimated budget INR",self.animation_budget,["50","75","100","150","200"])]:
+            ttk.Label(animation,text=label).pack(anchor="w",pady=(8,0))
+            ttk.Combobox(animation,textvariable=var,values=values,state="readonly").pack(anchor="w")
+        ttk.Button(animation,text="Estimate and generate",command=self.generate_animation).pack(anchor="w",pady=12)
+        ttk.Button(animation,text="Open videos",command=self.open_output).pack(anchor="w")
+        ttk.Label(animation,text="Requires FAL_KEY in Settings. Budget is an estimate, not a provider spending cap. Output is local for review.",wraplength=650).pack(anchor="w",pady=8)
         auth = ttk.Frame(tabs.content, padding=16)
         tabs.add(auth, text="Authentication")
         ttk.Label(auth, text="Publishing accounts", font=("Arial",20,"bold")).pack(anchor="w")
@@ -349,6 +365,32 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
             guide.yview_moveto(0)
         picker.bind("<<ComboboxSelected>>",show)
         show()
+
+    def generate_animation(self):
+        if self.proc and self.proc.poll() is None:
+            messagebox.showwarning("Running","Stop current work first.")
+            return
+        import json
+        from services.animation_studio import estimate
+        topic = self.animation_topic.get("1.0","end-1c").strip()
+        seconds = int(self.animation_duration.get())
+        animated = int(self.animation_motion.get())
+        budget = int(self.animation_budget.get())
+        cost = estimate(seconds,animated)
+        if not topic or cost > budget:
+            messagebox.showerror("Animation","Enter a topic and choose a budget above the estimated cost of INR "+str(cost))
+            return
+        if not messagebox.askyesno("Paid cloud generation",f"Estimated API cost INR {cost}. Actual charges may differ, including failed requests. Continue?"):
+            return
+        self.save(".env")
+        spec = ROOT / "database" / "animation_request.json"
+        spec.parent.mkdir(exist_ok=True)
+        spec.write_text(json.dumps({"topic":topic,"language":self.animation_language.get(),"duration":seconds,"animated":animated,"budget":budget},ensure_ascii=False),encoding="utf-8")
+        env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"
+        env["PATH"] = str(ROOT/"bin")+os.pathsep+env.get("PATH","")
+        self.proc = subprocess.Popen([sys.executable.replace("pythonw.exe","python.exe"),"-u","-m","services.animation_studio",str(spec)],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        threading.Thread(target=self.read_logs,args=(self.proc,),daemon=True).start()
 
     def add_custom(self):
         for file in filedialog.askopenfilenames(filetypes=[("Media","*.jpg *.jpeg *.png *.webp *.bmp *.mp4 *.mov *.mkv *.avi *.webm")]):
