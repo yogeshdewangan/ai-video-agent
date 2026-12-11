@@ -1,3 +1,4 @@
+from services.publishing_safety import PublishingBlocked
 
 import os
 import json
@@ -169,6 +170,9 @@ class BatchVideoRunner:
             if not media_id:
                 raise RuntimeError('Publisher returned no media ID')
             self.job_manager.set_platform(job_id, platform, 'COMPLETED', media_id=str(media_id))
+        except PublishingBlocked as error:
+            self.job_manager.set_platform(job_id, platform, 'UPLOAD_REVIEW' if started else 'PENDING', error=str(error))
+            print(f'{platform} safety hold: {error}')
         except Exception as error:
             message = str(error)
             for key in ('INSTAGRAM_ACCESS_TOKEN', 'ANTHROPIC_API_KEY', 'ELEVENLABS_API_KEY', 'PIXABAY_API_KEY'):
