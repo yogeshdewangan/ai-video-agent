@@ -139,8 +139,99 @@ class Studio(tk.Tk):
         ttk.Label(publish,text="Job IDs (space separated)").pack(side="left")
         ttk.Button(publish,text="Publish IDs",command=self.publish_selected).pack(side="left")
         ttk.Button(publish,text="Retry failed",command=lambda:self.publish_command(["--retry-all",self.publish_platform.get()])).pack(side="left")
+        help_tab = ttk.Frame(tabs,padding=12)
+        tabs.add(help_tab,text="Help & Setup")
+        self.build_help(help_tab)
         self.after(150, self.poll)
         self.protocol("WM_DELETE_WINDOW", self.close)
+    def build_help(self, parent):
+        import webbrowser
+        ttk.Label(parent,text="API credentials and setup guide",font=("Arial",18,"bold")).pack(anchor="w")
+        ttk.Label(parent,text="Choose a service. Credentials belong to you; never share them with support or other users.").pack(anchor="w",pady=6)
+        guides = {
+            "Getting started": ("https://docs.anthropic.com/", """1. Open Settings and enter your own API credentials. Click Save.
+2. Configure Claude, ElevenLabs and Pixabay for the standard faceless workflow.
+3. Pexels is optional; a key alone does not enable a media provider.
+4. Custom media with a supplied script needs ElevenLabs only for narration; silent exports need no AI key.
+5. Start in Generate only mode. Review the resulting video before enabling publishing.
+API subscriptions and usage charges are separate from the software license.
+Never include your .env, OAuth JSON or tokens in a shared installer or screenshot."""),
+            "Claude / Anthropic": ("https://console.anthropic.com/settings/keys", """1. Sign in to Anthropic Console and configure billing if required.
+2. Open API Keys and create a key in your workspace.
+3. Copy the key into Settings:
+ANTHROPIC_API_KEY=your_key
+CLAUDE_MODEL=anthropic/claude-sonnet-4-6
+4. Save. Ensure your account can access the selected model.
+A Claude chat subscription does not automatically include API credits.
+If a key is exposed, revoke it and create a replacement."""),
+            "ElevenLabs": ("https://elevenlabs.io/app/settings/api-keys", """1. Sign in to ElevenLabs and open API Keys in account settings.
+2. Create a key with text-to-speech access and an appropriate spending limit.
+3. Open Voices, choose a voice you are permitted to use, and copy its voice ID.
+4. Set:
+ELEVENLABS_API_KEY=your_key
+ELEVENLABS_VOICE_ID=your_voice_id
+ELEVENLABS_MODEL_ID=eleven_multilingual_v2
+5. Save and generate a short narration test. Check your character allowance.
+Use voices only with appropriate rights and consent."""),
+            "Pixabay": ("https://pixabay.com/api/docs/", """1. Create or sign in to your Pixabay account.
+2. Open the API documentation while signed in and locate your API key.
+3. Set PIXABAY_API_KEY=your_key in Settings and save.
+4. Keep request delays and caching enabled. Respect rate limits and media licensing.
+Do not rotate accounts or keys to evade restrictions."""),
+            "Pexels (optional)": ("https://www.pexels.com/api/", """1. Sign in to Pexels and request API access.
+2. Complete the application information honestly and obtain your key.
+3. Set PEXELS_API_KEY=your_key in Settings.
+4. Save. This setting is only useful in builds with an implemented Pexels provider.
+Follow Pexels API terms, attribution and licensing requirements."""),
+            "YouTube": ("https://console.cloud.google.com/", """1. Create or select a Google Cloud project.
+2. Enable YouTube Data API v3 in APIs & Services.
+3. Configure Google Auth Platform consent, audience and required test users if applicable.
+4. Create an OAuth client of type Desktop app and download its JSON.
+5. In Authentication, choose Import YouTube OAuth JSON, then Connect / test YouTube.
+6. Sign in to the intended channel and grant the requested access.
+Settings:
+YOUTUBE_CLIENT_SECRET_FILE=client_secret.json
+YOUTUBE_TOKEN_FILE=token.json
+YOUTUBE_PRIVACY=private
+Keep AUTO_PUBLISH=false and YOUTUBE_PUBLISH_ALLOWED=false until ready.
+OAuth testing, verification and API audit requirements may apply. Uploads from unaudited API projects can be restricted to private visibility.
+Channel upload limits are separate from API quotas. Never bypass either."""),
+            "Instagram / Meta": ("https://developers.facebook.com/tools/explorer/", """This application uses the Facebook Login / linked Page integration.
+1. Use an eligible Instagram professional account linked to a Facebook Page you manage.
+2. Create a Meta developer app and configure the appropriate Instagram API with Facebook Login product/use case.
+3. In Graph API Explorer select your app and obtain a user token with granted pages_show_list, pages_read_engagement, instagram_basic and instagram_content_publish permissions. Additional access or app review may be required.
+4. Run GET /me/accounts?fields=id,name,access_token,instagram_business_account{id,username}
+5. Find the correct Page. Copy its Page access token and the nested Instagram account ID, not the Page ID.
+6. Set INSTAGRAM_ACCESS_TOKEN and INSTAGRAM_USER_ID in Settings, save, then use Authentication > Test Instagram connection.
+7. Check GET /YOUR_IG_ID/content_publishing_limit?fields=quota_usage,config using the appropriate token.
+Keep INSTAGRAM_AUTO_PUBLISH=false and INSTAGRAM_PUBLISH_ALLOWED=false until the account is healthy and access verified.
+If the nested Instagram account is missing, check account linkage, permissions and account restrictions. Do not bypass a suspension.
+Tokens can expire or be revoked. Replace them securely when needed."""),
+            "Safety and troubleshooting": ("https://support.google.com/youtube/answer/2801973", """Review every video for originality, accuracy, copyright, consent and required AI disclosures.
+Local recommended caps: two uploads per platform per rolling 24 hours, at least six hours apart. These are not official guaranteed safe limits.
+YouTube uploadLimitExceeded: stop uploads and wait at least 24 hours.
+Instagram OAuth 190: verify or replace the token. Error 100/33: check account access and permissions.
+UPLOAD_REVIEW: check the remote account before retrying; do not blindly duplicate posts.
+If an account is suspended, disable publishing and follow the official appeal process.
+For API errors, share only sanitized logs. Never share keys, tokens or OAuth files.""")
+        }
+        controls = ttk.Frame(parent)
+        controls.pack(fill="x",pady=6)
+        choice = tk.StringVar(value="Getting started")
+        picker = ttk.Combobox(controls,textvariable=choice,values=list(guides),state="readonly",width=35)
+        picker.pack(side="left")
+        ttk.Button(controls,text="Open official website",command=lambda:webbrowser.open(guides[choice.get()][0])).pack(side="left",padx=8)
+        guide = scrolledtext.ScrolledText(parent,wrap="word",font=("Arial",12),padx=12,pady=12)
+        guide.pack(fill="both",expand=True)
+        def show(event=None):
+            guide.configure(state="normal")
+            guide.delete("1.0","end")
+            guide.insert("1.0",choice.get()+"\n\n"+guides[choice.get()][1])
+            guide.configure(state="disabled")
+            guide.yview_moveto(0)
+        picker.bind("<<ComboboxSelected>>",show)
+        show()
+
     def add_custom(self):
         for file in filedialog.askopenfilenames(filetypes=[("Media","*.jpg *.jpeg *.png *.webp *.bmp *.mp4 *.mov *.mkv *.avi *.webm")]):
             self.custom_files.append(file)
