@@ -87,6 +87,32 @@ class Studio(tk.Tk):
                 editor.insert("1.0", path.read_text(encoding="utf-8-sig"))
             self.editors[name] = editor
             ttk.Button(tab, text="Save", command=lambda n=name: self.save(n)).pack(anchor="w")
+        custom = ttk.Frame(tabs, padding=12)
+        tabs.add(custom,text="Custom media")
+        ttk.Label(custom,text="Create a Short or Reel from your media",font=("Arial",18,"bold")).pack(anchor="w")
+        self.custom_files = []
+        media_frame = ttk.Frame(custom)
+        media_frame.pack(fill="x",pady=6)
+        self.media_list = tk.Listbox(media_frame,height=7,background="#0b1220",foreground="#dbeafe")
+        self.media_list.pack(side="left",fill="both",expand=True)
+        scroll = ttk.Scrollbar(media_frame,command=self.media_list.yview)
+        scroll.pack(side="right",fill="y")
+        self.media_list.configure(yscrollcommand=scroll.set)
+        buttons = ttk.Frame(custom)
+        buttons.pack(fill="x")
+        for label,cmd in [("Add images / videos",self.add_custom),("Remove",lambda:self.move_custom(0)),("Move up",lambda:self.move_custom(-1)),("Move down",lambda:self.move_custom(1))]:
+            ttk.Button(buttons,text=label,command=cmd).pack(side="left")
+        ttk.Label(custom,text="Narration script (optional; uses configured ElevenLabs voice)").pack(anchor="w",pady=(8,0))
+        self.custom_script = scrolledtext.ScrolledText(custom,height=5,wrap="word")
+        self.custom_script.pack(fill="both",expand=True)
+        controls_custom = ttk.Frame(custom)
+        controls_custom.pack(fill="x",pady=8)
+        ttk.Label(controls_custom,text="Target seconds").pack(side="left")
+        self.custom_duration = tk.StringVar(value="30")
+        ttk.Spinbox(controls_custom,from_=15,to=60,textvariable=self.custom_duration,width=5).pack(side="left",padx=8)
+        ttk.Button(controls_custom,text="Generate local video",command=self.generate_custom).pack(side="left")
+        ttk.Button(controls_custom,text="Open videos",command=self.open_output).pack(side="left")
+        ttk.Label(custom,text="Exports 1080 x 1920 MP4. Original clip audio is muted. Progress appears in Activity log.").pack(anchor="w")
         auth = ttk.Frame(tabs, padding=16)
         tabs.add(auth, text="Authentication")
         ttk.Label(auth, text="Publishing accounts", font=("Arial",20,"bold")).pack(anchor="w")
@@ -115,6 +141,50 @@ class Studio(tk.Tk):
         ttk.Button(publish,text="Retry failed",command=lambda:self.publish_command(["--retry-all",self.publish_platform.get()])).pack(side="left")
         self.after(150, self.poll)
         self.protocol("WM_DELETE_WINDOW", self.close)
+    def add_custom(self):
+        for file in filedialog.askopenfilenames(filetypes=[("Media","*.jpg *.jpeg *.png *.webp *.bmp *.mp4 *.mov *.mkv *.avi *.webm")]):
+            self.custom_files.append(file)
+            self.media_list.insert("end",file)
+
+    def move_custom(self, direction):
+        selection = self.media_list.curselection()
+        if not selection:
+            return
+        i = selection[0]
+        if direction == 0:
+            self.custom_files.pop(i)
+        elif 0 <= i+direction < len(self.custom_files):
+            self.custom_files[i],self.custom_files[i+direction] = self.custom_files[i+direction],self.custom_files[i]
+            i += direction
+        self.media_list.delete(0,"end")
+        for file in self.custom_files:
+            self.media_list.insert("end",file)
+        if self.custom_files:
+            self.media_list.selection_set(min(i,len(self.custom_files)-1))
+
+    def generate_custom(self):
+        if self.proc and self.proc.poll() is None:
+            messagebox.showwarning("Running","Wait for the current job.")
+            return
+        import json
+        try:
+            seconds = int(self.custom_duration.get())
+            if not self.custom_files or not 15 <= seconds <= 60:
+                raise ValueError("Select media and a duration from 15 to 60 seconds.")
+            self.save(".env")
+            spec = ROOT / "database" / "custom_media_request.json"
+            spec.parent.mkdir(exist_ok=True)
+            spec.write_text(json.dumps({"files":self.custom_files,"duration":seconds,"script":self.custom_script.get("1.0","end-1c")},ensure_ascii=False),encoding="utf-8")
+            (ROOT / ".studio-stop").unlink(missing_ok=True)
+            env = os.environ.copy()
+            env["PYTHONUTF8"] = "1"
+            env["PATH"] = str(ROOT / "bin") + os.pathsep + env.get("PATH","")
+            self.proc = subprocess.Popen([sys.executable.replace("pythonw.exe","python.exe"),"-u","-m","services.custom_media",str(spec)],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+            threading.Thread(target=self.read_logs,args=(self.proc,),daemon=True).start()
+            messagebox.showinfo("Rendering","Custom video started. See Activity log for progress.")
+        except Exception as error:
+            messagebox.showerror("Custom media",str(error))
+
     def import_youtube(self):
         if self.proc and self.proc.poll() is None:
             return
