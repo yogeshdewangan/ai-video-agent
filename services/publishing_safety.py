@@ -33,8 +33,8 @@ def guarded(platform):
             prefix = platform.upper()
             if os.getenv(prefix + "_PUBLISH_ALLOWED", "false").lower() != "true":
                 raise PublishingBlocked(platform + ": publishing disabled by safety settings")
-            limit = min(2, max(1, int(os.getenv(prefix + "_DAILY_UPLOAD_LIMIT", "2"))))
-            interval = max(21600, int(os.getenv(prefix + "_MIN_UPLOAD_INTERVAL_SECONDS", "21600")))
+            limit = policy[prefix + "_DAILY_UPLOAD_LIMIT"]
+            interval = policy[prefix + "_MIN_UPLOAD_INTERVAL_SECONDS"]
             key = digest(video_file)
             now = time.time()
             with connect() as db:
