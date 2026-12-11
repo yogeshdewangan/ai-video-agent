@@ -35,11 +35,17 @@ BATCH_VIDEO_DURATION=25
 BATCH_INTERVAL_SECONDS=3600
 AUTO_PUBLISH=false
 INSTAGRAM_AUTO_PUBLISH=false
+YOUTUBE_PUBLISH_ALLOWED=false
+INSTAGRAM_PUBLISH_ALLOWED=false
+YOUTUBE_DAILY_UPLOAD_LIMIT=2
+INSTAGRAM_DAILY_UPLOAD_LIMIT=2
+YOUTUBE_MIN_UPLOAD_INTERVAL_SECONDS=21600
+INSTAGRAM_MIN_UPLOAD_INTERVAL_SECONDS=21600
 YOUTUBE_CLIENT_SECRET_FILE=client_secret.json
 YOUTUBE_TOKEN_FILE=token.json
 YOUTUBE_PRIVACY=private
 '@ | Set-Content (Join-Path $stage '.env.example') -Encoding ascii
-& $bundled -m py_compile (Join-Path $stage 'desktop_app.py') (Join-Path $stage 'studio_worker.py')
+& $bundled -m py_compile (Join-Path $stage 'desktop_app.py') (Join-Path $stage 'studio_worker.py') (Join-Path $stage 'services/publishing_safety.py') (Join-Path $stage 'publishers/youtube.py') (Join-Path $stage 'publishers/instagram.py') (Join-Path $stage 'batch_runner.py')
 if ($LASTEXITCODE) { throw 'Python compilation failed' }
 & $bundled -c "import tkinter, crewai, elevenlabs, googleapiclient, dotenv"
 if ($LASTEXITCODE) { throw 'Bundled runtime import failed' }
