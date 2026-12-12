@@ -85,9 +85,7 @@ class Studio(tk.Tk):
         tk.Label(self,text="CREATE   /   AUTOMATE   /   PUBLISH",fg="#93a9cc",bg="#0b1220",font=("Arial",10,"bold"),anchor="w",padx=26).pack(fill="x")
         self.proc = None
         self.events = queue.Queue()
-        self.mode = tk.StringVar(value="Generate only")
-        self.yt = tk.BooleanVar(value=False)
-        self.ig = tk.BooleanVar(value=False)
+        self.mode = tk.StringVar(value="Automatic")
         self.folder = tk.StringVar()
         tabs = SidebarPages(self)
         tabs.pack(fill="both", expand=True, padx=12, pady=12)
@@ -104,9 +102,8 @@ class Studio(tk.Tk):
             tk.Label(tile,text=value,bg="#1e293b",fg="#f8fafc",font=("Arial",17,"bold")).pack(anchor="w",pady=5)
             tk.Label(tile,text=detail,bg="#1e293b",fg="#a5b4fc",font=("Arial",10)).pack(anchor="w")
         ttk.Label(home,text="WORKFLOW",font=("Arial",10,"bold")).pack(anchor="w")
-        ttk.Combobox(home, textvariable=self.mode, state="readonly", values=["Generate and publish", "Generate only", "Upload directory only"]).pack(fill="x", pady=8)
-        ttk.Checkbutton(home, text="YouTube", variable=self.yt).pack(anchor="w")
-        ttk.Checkbutton(home, text="Instagram", variable=self.ig).pack(anchor="w")
+        ttk.Combobox(home, textvariable=self.mode, state="readonly", values=["Automatic", "Upload directory only"]).pack(fill="x", pady=8)
+        ttk.Label(home,text="Publishing destinations are controlled in Restrictions.",wraplength=650).pack(anchor="w")
         ttk.Entry(home, textvariable=self.folder).pack(fill="x", pady=8)
         ttk.Button(home, text="Select video directory", command=lambda: self.folder.set(filedialog.askdirectory())).pack(anchor="w")
         actions = ttk.Frame(home)
@@ -285,7 +282,7 @@ class Studio(tk.Tk):
 2. Configure Claude, ElevenLabs and Pixabay for the standard faceless workflow.
 3. Pexels is optional; a key alone does not enable a media provider.
 4. Custom media with a supplied script needs ElevenLabs only for narration; silent exports need no AI key.
-5. Start in Generate only mode. Review the resulting video before enabling publishing.
+5. Disable both publishing permissions in Restrictions for local-only generation. Enable desired destinations when ready.
 API subscriptions and usage charges are separate from the software license.
 Never include your .env, OAuth JSON or tokens in a shared installer or screenshot."""),
             "Claude / Anthropic": ("https://console.anthropic.com/settings/keys", """1. Sign in to Anthropic Console and configure billing if required.
@@ -539,20 +536,15 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         self.save(".env")
         self.save("topics.txt")
         mode = self.mode.get()
-        yt = self.yt.get() and mode != "Generate only"
-        ig = self.ig.get() and mode != "Generate only"
         from services.restrictions import load
         policy = load()
-        if (yt and not policy["YOUTUBE_PUBLISH_ALLOWED"]) or (ig and not policy["INSTAGRAM_PUBLISH_ALLOWED"]):
-            messagebox.showerror("Restrictions","Selected platform is disabled in Restrictions.")
-            return
-        if mode != "Generate only" and not (yt or ig):
-            messagebox.showerror("Settings", "Select at least one publishing platform.")
+        yt = policy["YOUTUBE_PUBLISH_ALLOWED"]
+        ig = policy["INSTAGRAM_PUBLISH_ALLOWED"]
+        if mode == "Upload directory only" and not (yt or ig):
+            messagebox.showerror("Restrictions", "Enable at least one publishing destination in Restrictions.")
             return
         if mode == "Upload directory only" and (not self.folder.get().strip() or not Path(self.folder.get()).is_dir()):
             messagebox.showerror("Settings", "Select a video directory.")
-            return
-        if (yt or ig) and not messagebox.askyesno("Publish", "Publish videos to the selected accounts?"):
             return
         for k,v in {"AUTO_PUBLISH":str(yt).lower(),"INSTAGRAM_AUTO_PUBLISH":str(ig).lower()}.items():
             set_key(str(ROOT / ".env"), k, v)
