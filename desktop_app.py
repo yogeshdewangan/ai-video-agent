@@ -239,10 +239,8 @@ class Studio(tk.Tk):
             var = tk.BooleanVar(value=values[key])
             self.restriction_vars[key] = var
             ttk.Checkbutton(form,text=key.replace("_"," ").title(),variable=var).pack(anchor="w",pady=5)
-        ttk.Label(form,text="Fixed protections: manual approval, duplicate blocking, Instagram quota check, 15–35s faceless output.",wraplength=650).pack(anchor="w",pady=8)
+        ttk.Label(form,text="Publishing allowed authorizes automatic uploads. Fixed protections: duplicate blocking, Instagram quota check, 15–35s faceless output.",wraplength=650).pack(anchor="w",pady=8)
         ttk.Button(form,text="Save restrictions",style="Start.TButton",command=self.save_restrictions).pack(anchor="w",pady=8)
-        ttk.Button(form,text="Approve reviewed video for YouTube",command=lambda:self.approve_media("youtube")).pack(anchor="w")
-        ttk.Button(form,text="Approve reviewed video for Instagram",command=lambda:self.approve_media("instagram")).pack(anchor="w")
         ttk.Button(form,text="Resume YouTube after account review",command=lambda:self.resume_platform("youtube")).pack(anchor="w")
         ttk.Button(form,text="Resume Instagram after account review",command=lambda:self.resume_platform("instagram")).pack(anchor="w")
 
