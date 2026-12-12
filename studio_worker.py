@@ -19,7 +19,10 @@ def upload_directory(folder):
     db = sqlite3.connect("database/studio_uploads.db")
     db.execute("CREATE TABLE IF NOT EXISTS uploads (digest TEXT, platform TEXT, status TEXT, media_id TEXT, PRIMARY KEY(digest,platform))")
     db.commit()
-    platforms = [p for p,k in [("youtube","AUTO_PUBLISH"),("instagram","INSTAGRAM_AUTO_PUBLISH")] if os.getenv(k,"false").lower()=="true"]
+    from services.restrictions import load
+    policy = load()
+    platforms = [p for p in ("youtube","instagram") if policy[p.upper()+"_PUBLISH_ALLOWED"]]
+    print("Publishing destinations:", ", ".join(platforms) or "none", flush=True)
     for file in sorted(Path(folder).resolve().glob("*.mp4")):
         if STOP.exists(): break
         with file.open("rb") as stream:
