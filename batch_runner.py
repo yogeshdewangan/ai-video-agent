@@ -30,7 +30,7 @@ class BatchVideoRunner:
 
     def __init__(self):
 
-        apply()
+        policy = apply()
         self.topics_file = Path("topics.txt")
 
         self.job_manager = JobManager()
@@ -59,12 +59,9 @@ class BatchVideoRunner:
             os.getenv("BATCH_IDLE_SECONDS", "300")
         )
 
-        self.auto_publish = (
-            os.getenv("AUTO_PUBLISH", "false").lower()
-            == "true"
-        )
-
-        self.instagram_auto_publish = os.getenv("INSTAGRAM_AUTO_PUBLISH", "false").strip().lower() == "true"
+        self.auto_publish = policy["YOUTUBE_PUBLISH_ALLOWED"]
+        self.instagram_auto_publish = policy["INSTAGRAM_PUBLISH_ALLOWED"]
+        print("Publishing destinations:", ", ".join(p for p, enabled in (("YouTube", self.auto_publish), ("Instagram", self.instagram_auto_publish)) if enabled) or "none (local generation only)", flush=True)
         self.configure_video()
 
     def configure_video(self):
