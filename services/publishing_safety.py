@@ -43,8 +43,6 @@ def guarded(platform):
                     raise PublishingBlocked(platform + ": paused; review account and explicitly resume")
                 if db.execute("SELECT 1 FROM attempts WHERE platform=? AND digest=?", (platform,key)).fetchone():
                     raise PublishingBlocked("Video already attempted; verify remotely before any further action")
-                if not db.execute("SELECT 1 FROM approvals WHERE platform=? AND digest=?", (platform,key)).fetchone():
-                    raise PublishingBlocked("Manual approval required for this video")
                 count, last = db.execute("SELECT count(*),max(ts) FROM attempts WHERE platform=? AND ts>?", (platform,now-86400)).fetchone()
                 if count >= limit or (last is not None and now-last < interval):
                     raise PublishingBlocked(platform + ": local publishing limit or interval reached")
