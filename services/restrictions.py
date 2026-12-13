@@ -57,9 +57,9 @@ def local_timestamp(ts):
     return datetime.fromtimestamp(ts).astimezone().strftime("%d %b %Y %I:%M:%S %p %Z (UTC%z)")
 
 class GenerationBlocked(RuntimeError):
-    def __init__(self, count, limit, retry_at):
+    def __init__(self, count, limit, retry_at, reason='Daily limit reached'):
         self.retry_at = retry_at
-        super().__init__(f"Today's generation attempts: {count}/{limit}. Daily limit reached. Next eligible attempt: {local_timestamp(retry_at)}")
+        super().__init__(f"Today's generation attempts: {count}/{limit}. {reason}. Next eligible attempt: {local_timestamp(retry_at)}")
 
 def reserve_generation():
     limit = load()["GENERATION_DAILY_LIMIT"]
@@ -72,6 +72,8 @@ def reserve_generation():
         start = today.timestamp()
         next_day = (today + timedelta(days=1)).timestamp()
         count = db.execute("SELECT count(*) FROM attempts WHERE ts>=? AND ts<?",(start,next_day)).fetchone()[0]
+        if now >= (today + timedelta(hours=23,minutes=50)).timestamp():
+            raise GenerationBlocked(count,limit,next_day,reason='Daily generation window closed (11:50 PM)')
         if count >= limit:
             raise GenerationBlocked(count,limit,next_day)
         db.execute("INSERT INTO attempts VALUES (?)",(now,))
