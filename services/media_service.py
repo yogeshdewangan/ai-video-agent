@@ -319,7 +319,8 @@ class MediaService:
     def search_photos(
         self,
         query: str,
-        per_page: int = 10
+        per_page: int = 10,
+        image_type: str = "photo"
     ) -> list[MediaAsset]:
 
         query = query.strip()[:100]
@@ -346,7 +347,7 @@ class MediaService:
         params = {
             "key": self.api_key,
             "q": query,
-            "image_type": "photo",
+            "image_type": image_type,
             "orientation": orientation,
             "safesearch": "true",
             "order": "popular",
@@ -440,7 +441,8 @@ class MediaService:
     def search_videos(
         self,
         query: str,
-        per_page: int = 15
+        per_page: int = 15,
+        video_type: str = "film"
     ) -> list[MediaAsset]:
 
         query = query.strip()[:100]
@@ -461,7 +463,7 @@ class MediaService:
         params = {
             "key": self.api_key,
             "q": query,
-            "video_type": "film",
+            "video_type": video_type,
             "safesearch": "true",
             "order": "popular",
             "per_page": per_page
