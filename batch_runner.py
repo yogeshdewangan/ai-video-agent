@@ -72,16 +72,16 @@ class BatchVideoRunner:
                 f"but configured duration is {self.duration}"
             )
 
-        Config.VIDEO_WIDTH = 1080
-        Config.VIDEO_HEIGHT = 1920
+        Config.VIDEO_WIDTH, Config.VIDEO_HEIGHT = (1920,1080) if os.getenv('VIDEO_ASPECT_RATIO')=='16:9' else (1080,1920)
+        Config.VIDEO_LANGUAGE = os.getenv('VIDEO_LANGUAGE','Hindi')
         Config.VIDEO_FPS = 30
         Config.VIDEO_DURATION = self.duration
         Config.VIDEO_STYLE = self.style
 
         print("\n===== VIDEO CONFIGURATION =====")
         print(f"Duration: {self.duration} seconds")
-        print("Resolution: 1080x1920")
-        print("Format: YouTube Shorts")
+        print(f"Resolution: {Config.VIDEO_WIDTH}x{Config.VIDEO_HEIGHT}; Language: {Config.VIDEO_LANGUAGE}")
+        print("Format:", os.getenv('VIDEO_ASPECT_RATIO','9:16'))
         print("===============================")
 
 
@@ -171,7 +171,7 @@ class BatchVideoRunner:
                 raise RuntimeError('Publisher returned no media ID')
             self.job_manager.set_platform(job_id, platform, 'COMPLETED', media_id=str(media_id))
         except PublishingBlocked as error:
-            self.job_manager.set_platform(job_id, platform, 'UPLOAD_REVIEW' if started else 'PENDING', error=str(error))
+            self.job_manager.set_platform(job_id, platform, 'UPLOAD_REVIEW' if 'already attempted' in str(error) else 'PENDING', error=str(error))
             print(f'{platform} safety hold: {error}')
         except Exception as error:
             message = str(error)
@@ -203,8 +203,8 @@ class BatchVideoRunner:
             info = json.loads(probe.stdout)
             duration = float(info['format']['duration'])
             video = next(s for s in info['streams'] if s['codec_type']=='video')
-            if not 15 <= duration <= 35 or (video['width'],video['height']) != (1080,1920):
-                raise ValueError(f'Expected 15–35-second vertical video; found {duration:.2f}s, {video["width"]}x{video["height"]}')
+            if not 15 <= duration <= 35 or (video['width'],video['height']) not in ((1080,1920),(1920,1080)):
+                raise ValueError(f'Expected 15–35-second Full HD video; found {duration:.2f}s, {video["width"]}x{video["height"]}')
             metadata = self.metadata(topic, video_path)
         except GenerationBlocked as error:
             print(str(error))
