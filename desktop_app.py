@@ -185,6 +185,8 @@ class Studio(tk.Tk):
         ttk.Button(auth,text="Sign in with Google",command=lambda:self.test_auth("youtube_oauth")).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Test YouTube connection",command=lambda:self.test_auth("youtube")).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Use existing YouTube credentials",command=self.use_legacy_youtube).pack(anchor="w",pady=5)
+        ttk.Button(auth,text="Sign in with Instagram (auto renewal)",command=lambda:self.test_auth("instagram_oauth")).pack(anchor="w",pady=5)
+        ttk.Button(auth,text="Refresh Instagram token now",command=lambda:self.test_auth("instagram_refresh")).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Continue with Facebook",command=lambda:self.test_auth("meta_oauth")).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Use existing Instagram credentials",command=self.use_legacy_instagram).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Test Instagram connection",command=lambda:self.test_auth("instagram")).pack(anchor="w",pady=5)
@@ -414,7 +416,7 @@ YOUTUBE_PRIVACY=private
 Keep AUTO_PUBLISH=false and YOUTUBE_PUBLISH_ALLOWED=false until ready.
 OAuth testing, verification and API audit requirements may apply. Uploads from unaudited API projects can be restricted to private visibility.
 Channel upload limits are separate from API quotas. Never bypass either."""),
-            "Instagram / Meta": ("https://developers.facebook.com/tools/explorer/", """This application uses the Facebook Login / linked Page integration.
+            "Instagram / Meta": ("https://developers.facebook.com/tools/explorer/", """Preferred: Sign in with Instagram using a deployed HTTPS broker configured with INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET (server only). Register its /callback URL in Meta. Valid long-lived tokens renew before publishing when 30 days or less remain. Use Refresh Instagram token now to renew manually. Reconnect if expired or revoked. Facebook Login / linked Page integration remains available as fallback.
 1. Use an eligible Instagram professional account linked to a Facebook Page you manage.
 2. Create a Meta developer app and configure the appropriate Instagram API with Facebook Login product/use case.
 3. In Graph API Explorer select your app and obtain a user token with granted pages_show_list, pages_read_engagement, instagram_basic and instagram_content_publish permissions. Additional access or app review may be required.
@@ -567,6 +569,10 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
                 "from publishers.youtube import YouTubePublisher; YouTubePublisher(); print('YouTube authentication successful')"
                 if platform == "youtube" else
                 "from publishers.instagram import InstagramPublisher; p=InstagramPublisher(); p.verify_account(); p.close(); print('Instagram authentication successful')")
+        if platform == "instagram_oauth":
+            code = "from dotenv import load_dotenv; load_dotenv(override=True); from services.meta_oauth import connect; connect('instagram')"
+        if platform == "instagram_refresh":
+            code = "from services.meta_oauth import refresh; refresh(force=True)"
         if platform == "meta_oauth":
             code = "from dotenv import load_dotenv; load_dotenv(override=True); from services.meta_oauth import connect; connect()"
         if platform == "youtube_oauth":
