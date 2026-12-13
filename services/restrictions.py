@@ -3,6 +3,7 @@ import json
 import os
 import sqlite3
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -52,8 +53,13 @@ def apply():
     os.environ["VIDEO_DURATION"] = str(values["BATCH_VIDEO_DURATION"])
     return values
 
+def local_timestamp(ts):
+    return datetime.fromtimestamp(ts).astimezone().strftime("%d %b %Y %I:%M:%S %p %Z (UTC%z)")
+
 class GenerationBlocked(RuntimeError):
-    pass
+    def __init__(self, count, limit, retry_at):
+        self.retry_at = retry_at
+        super().__init__(f"Today's generation attempts: {count}/{limit}. Daily limit reached. Next eligible attempt: {local_timestamp(retry_at)}")
 
 def reserve_generation():
     limit = load()["GENERATION_DAILY_LIMIT"]
@@ -62,7 +68,11 @@ def reserve_generation():
         db.execute("CREATE TABLE IF NOT EXISTS attempts(ts REAL)")
         db.execute("BEGIN IMMEDIATE")
         now = time.time()
-        count = db.execute("SELECT count(*) FROM attempts WHERE ts>?",(now-86400,)).fetchone()[0]
+        today = datetime.fromtimestamp(now).replace(hour=0,minute=0,second=0,microsecond=0)
+        start = today.timestamp()
+        next_day = (today + timedelta(days=1)).timestamp()
+        count = db.execute("SELECT count(*) FROM attempts WHERE ts>=? AND ts<?",(start,next_day)).fetchone()[0]
         if count >= limit:
-            raise GenerationBlocked("Rolling 24-hour generation attempt limit reached")
+            raise GenerationBlocked(count,limit,next_day)
         db.execute("INSERT INTO attempts VALUES (?)",(now,))
+    print(f"Today's generation attempts: {count+1}/{limit} (includes failed attempts). Daily reset: {local_timestamp(next_day)}",flush=True)
