@@ -27,6 +27,7 @@ def publish(manager, jobs, platform, failed_only=False):
     from batch_runner import BatchVideoRunner
     runner = BatchVideoRunner()
     ps = PLATFORMS if platform == 'both' else (platform,)
+    ps = tuple(p for p in ps if getattr(runner, 'auto_publish' if p=='youtube' else 'instagram_auto_publish'))
     runner.auto_publish = 'youtube' in ps
     runner.instagram_auto_publish = 'instagram' in ps
     for j in jobs:
@@ -56,6 +57,7 @@ def main():
     parser.add_argument('--queue-instagram',type=int)
     parser.add_argument('--retry',nargs=2)
     parser.add_argument('--export',choices=['csv'])
+    parser.add_argument('--export-path',default='video_report.csv')
     args=parser.parse_args()
     manager=JobManager()
     for period in ('today','yesterday','weekly','monthly'):
@@ -76,11 +78,11 @@ def main():
             break
     if args.export:
         fields=['id','topic','status','video_path','youtube_status','instagram_status','youtube_id','instagram_id','created_at','updated_at']
-        with open('video_report.csv','w',encoding='utf-8-sig',newline='') as out:
+        with open(args.export_path,'w',encoding='utf-8-sig',newline='') as out:
             writer=csv.DictWriter(out,fieldnames=fields,extrasaction='ignore')
             writer.writeheader()
             writer.writerows(jobs)
-        print('Exported video_report.csv')
+        print('Exported:',args.export_path)
     if any(getattr(args,p) for p in ('today','yesterday','weekly','monthly')) and not any(getattr(args,p) for p in ('failed','pending','review','export')):
         return
     print('Videos:',len(jobs))
