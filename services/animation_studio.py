@@ -94,13 +94,16 @@ Keep each spoken line short enough for about {seconds/count:.1f} seconds. No mar
         print(f"Generating scene {i+1}/{count}",flush=True)
         audio = out/f"voice_{i:03d}.mp3"
         voice.generate(scene["narration"],audio)
+        print("Checking narration duration", flush=True)
         length = max(per,duration(audio)+0.2)
         if length > per+3:
             raise ValueError("Narration too long for scene")
+        print("Requesting FLUX scene image", flush=True)
         image = fal("fal-ai/flux/schnell",{"prompt": "Original colorful block-style 3D cartoon, vertical composition. "+plan["character_description"]+" "+scene["image_prompt"],"image_size":"portrait_16_9","num_images":1})
         still = out/f"scene_{i:03d}.jpg"
         download(image["images"][0]["url"],still)
         if i < animated:
+            print("Requesting Kling animation", flush=True)
             video = fal("fal-ai/kling-video/v2.1/standard/image-to-video",{"image_url":image["images"][0]["url"],"prompt":scene["motion_prompt"],"duration":"5"})
             media = out/f"motion_{i:03d}.mp4"
             download(video["video"]["url"],media)
@@ -110,6 +113,7 @@ Keep each spoken line short enough for about {seconds/count:.1f} seconds. No mar
             inputs = ["-loop","1","-framerate","30","-i",still]
             vf = "scale=2160:3840:force_original_aspect_ratio=increase,crop=2160:3840,zoompan=z='min(zoom+0.0005,1.12)':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=30,setsar=1"
         clip = out/f"clip_{i:03d}.mp4"
+        print("Assembling scene with FFmpeg", flush=True)
         run(*inputs,"-i",audio,"-map","0:v:0","-map","1:a:0","-vf",vf,"-af","apad","-t",str(length),"-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p","-c:a","aac","-ar","48000","-ac","2",clip)
         clips.append(clip)
     listing = out/"concat.txt"
@@ -122,5 +126,9 @@ if __name__ == "__main__":
     try:
         generate(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")))
     except Exception as exc:
-        print("Animation failed:",type(exc).__name__,flush=True)
+        message = str(exc)
+        for name, value in os.environ.items():
+            if value and any(part in name for part in ("KEY", "TOKEN", "SECRET")):
+                message = message.replace(value, "[REDACTED]")
+        print("Animation failed:", type(exc).__name__, message, flush=True)
         sys.exit(1)
