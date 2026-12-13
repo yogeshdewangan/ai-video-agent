@@ -1,6 +1,11 @@
 name: Windows MSI
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/windows-desktop-msi
+    paths:
+      - '.github/msi-build-request.txt'
 concurrency:
   group: windows-msi-${{ github.ref }}
   cancel-in-progress: true
