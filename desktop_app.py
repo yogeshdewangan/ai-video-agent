@@ -518,6 +518,8 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
                 ttk.Entry(row,textvariable=var).pack(side="left",fill="x",expand=True)
             if key in ("video","transcript"):
                 ttk.Button(row,text="Browse",command=lambda v=var:v.set(filedialog.askopenfilename() or v.get())).pack(side="right")
+        self.reel_show_movie = tk.BooleanVar(value=False)
+        ttk.Checkbutton(parent,text="Show movie name in top caption",variable=self.reel_show_movie).pack(anchor="w",pady=5)
         ttk.Button(parent,text="Analyze transcript and generate reels",command=self.generate_reels).pack(anchor="w",pady=8)
         ttk.Button(parent,text="Open output",command=self.open_output).pack(anchor="w")
         ttk.Label(parent,text="Original audio retained. Vertical 1080 × 1920. Claude API charges apply. Progress in Activity log. Completed clips appear in Pending Publishing.",wraplength=700).pack(anchor="w")
@@ -529,6 +531,7 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         import json
         try:
             data={k:v.get().strip() for k,v in self.reel_fields.items()}
+            data["show_movie_name"]=self.reel_show_movie.get()
             if not data["movie"] or not all(Path(data[k]).is_file() for k in ("video","transcript")) or not 1<=int(data["count"])<=100 or not 30<=int(data["duration"])<=60:
                 raise ValueError("Select video, matching transcript, movie name, 1–100 reels and 30–60 seconds.")
             self.save(".env")
