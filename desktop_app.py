@@ -185,7 +185,8 @@ class Studio(tk.Tk):
         ttk.Button(auth,text="Sign in with Google",command=lambda:self.test_auth("youtube_oauth")).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Test YouTube connection",command=lambda:self.test_auth("youtube")).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Use existing YouTube credentials",command=self.use_legacy_youtube).pack(anchor="w",pady=5)
-        ttk.Button(auth,text="Sign in with Instagram (auto renewal)",command=lambda:self.test_auth("instagram_oauth")).pack(anchor="w",pady=5)
+        ttk.Button(auth,text="Import Instagram long-lived token (no hosting)",command=self.import_instagram_token).pack(anchor="w",pady=5)
+        ttk.Button(auth,text="Sign in with Instagram (optional hosted OAuth)",command=lambda:self.test_auth("instagram_oauth")).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Refresh Instagram token now",command=lambda:self.test_auth("instagram_refresh")).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Continue with Facebook",command=lambda:self.test_auth("meta_oauth")).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Use existing Instagram credentials",command=self.use_legacy_instagram).pack(anchor="w",pady=5)
@@ -416,7 +417,7 @@ YOUTUBE_PRIVACY=private
 Keep AUTO_PUBLISH=false and YOUTUBE_PUBLISH_ALLOWED=false until ready.
 OAuth testing, verification and API audit requirements may apply. Uploads from unaudited API projects can be restricted to private visibility.
 Channel upload limits are separate from API quotas. Never bypass either."""),
-            "Instagram / Meta": ("https://developers.facebook.com/tools/explorer/", """Preferred: Sign in with Instagram using a deployed HTTPS broker configured with INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET (server only). Register its /callback URL in Meta. Valid long-lived tokens renew before publishing when 30 days or less remain. Use Refresh Instagram token now to renew manually. Reconnect if expired or revoked. Facebook Login / linked Page integration remains available as fallback.
+            "Instagram / Meta": ("https://developers.facebook.com/apps/", """Preferred: Generate a direct Instagram long-lived token in Meta Instagram API setup. Wait until it is at least 24 hours old, then use Import Instagram long-lived token in Authentication. No hosted backend needed. Confirm the discovered account. Optional browser OAuth requires a deployed HTTPS broker. Valid long-lived tokens renew before publishing when 30 days or less remain. Use Refresh Instagram token now to renew manually. Reconnect if expired or revoked. Facebook Login / linked Page integration remains available as fallback.
 1. Use an eligible Instagram professional account linked to a Facebook Page you manage.
 2. Create a Meta developer app and configure the appropriate Instagram API with Facebook Login product/use case.
 3. In Graph API Explorer select your app and obtain a user token with granted pages_show_list, pages_read_engagement, instagram_basic and instagram_content_publish permissions. Additional access or app review may be required.
@@ -559,6 +560,27 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
             from services.meta_oauth import TOKEN
             TOKEN.unlink(missing_ok=True)
             self.test_auth("instagram")
+
+    def import_instagram_token(self):
+        from tkinter import simpledialog
+        from services.meta_oauth import import_token, save_account
+        if self.proc and self.proc.poll() is None:
+            messagebox.showwarning("Running","Stop current work first.")
+            return
+        token = simpledialog.askstring("Instagram token","Enter a valid direct Instagram long-lived token at least 24 hours old:",show="*",parent=self)
+        if not token:
+            return
+        self.auth_log.insert("end","Validating direct Instagram token...\n")
+        try:
+            from dotenv import load_dotenv
+            load_dotenv(ROOT/".env",override=True)
+            account = import_token(token)
+            if messagebox.askyesno("Confirm Instagram account","Connect @"+account["username"]+" for publishing?"):
+                save_account(account)
+                self.auth_log.insert("end","Connected @"+account["username"]+". Automatic renewal enabled.\n")
+                self.test_auth("instagram")
+        except Exception as exc:
+            self.auth_log.insert("end","Instagram import failed: "+type(exc).__name__+" — "+str(exc).replace(token,"[REDACTED]")+"\n")
 
     def test_auth(self, platform):
         if self.proc and self.proc.poll() is None:
