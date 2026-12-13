@@ -87,6 +87,11 @@ class Studio(tk.Tk):
         self.events = queue.Queue()
         self.mode = tk.StringVar(value="Automatic")
         self.folder = tk.StringVar()
+        self.auto_language = tk.StringVar(value="Hindi")
+        self.auto_ratio = tk.StringVar(value="9:16")
+        self.custom_language = tk.StringVar(value="Hindi")
+        self.custom_ratio = tk.StringVar(value="9:16")
+        self.animation_ratio = tk.StringVar(value="9:16")
         tabs = SidebarPages(self)
         tabs.pack(fill="both", expand=True, padx=12, pady=12)
         home = ttk.Frame(tabs.content, padding=16)
@@ -95,7 +100,7 @@ class Studio(tk.Tk):
         ttk.Label(home,text="Create original short-form videos and review before publishing.").pack(anchor="w",pady=(4,16))
         cards = tk.Frame(home,bg="#111c30")
         cards.pack(fill="x",pady=(0,18))
-        for heading, value, detail in [("OUTPUT","1080 × 1920","Vertical Full HD"),("TARGET","20–25 sec","Faceless workflow"),("PUBLISHING","Opt-in","Review account restrictions")]:
+        for heading, value, detail in [("OUTPUT","Full HD","Choose aspect ratio"),("TARGET","20–25 sec","Faceless workflow"),("PUBLISHING","Opt-in","Review account restrictions")]:
             tile = tk.Frame(cards,bg="#1e293b",padx=14,pady=12)
             tile.pack(side="left",fill="x",expand=True,padx=(0,8))
             tk.Label(tile,text=heading,bg="#1e293b",fg="#94a3b8",font=("Arial",9,"bold")).pack(anchor="w")
@@ -104,8 +109,9 @@ class Studio(tk.Tk):
         ttk.Label(home,text="WORKFLOW",font=("Arial",10,"bold")).pack(anchor="w")
         ttk.Combobox(home, textvariable=self.mode, state="readonly", values=["Automatic", "Upload directory only"]).pack(fill="x", pady=8)
         ttk.Label(home,text="Publishing destinations are controlled in Restrictions.",wraplength=650).pack(anchor="w")
+        self.format_controls(home,self.auto_language,self.auto_ratio)
         ttk.Entry(home, textvariable=self.folder).pack(fill="x", pady=8)
-        ttk.Button(home, text="Select video directory", command=lambda: self.folder.set(filedialog.askdirectory())).pack(anchor="w")
+        ttk.Button(home, text="Select existing MP4 folder (upload only)", command=lambda: self.folder.set(filedialog.askdirectory())).pack(anchor="w")
         actions = ttk.Frame(home)
         actions.pack(fill="x",pady=12)
         self.start_button = ttk.Button(actions,text="Start automation",style="Start.TButton",command=self.start)
@@ -131,6 +137,7 @@ class Studio(tk.Tk):
         custom = ttk.Frame(tabs.content, padding=12)
         tabs.add(custom,text="Custom media")
         ttk.Label(custom,text="Create a Short or Reel from your media",font=("Arial",18,"bold")).pack(anchor="w")
+        self.format_controls(custom,self.custom_language,self.custom_ratio)
         self.custom_files = []
         media_frame = ttk.Frame(custom)
         media_frame.pack(fill="x",pady=6)
@@ -153,7 +160,7 @@ class Studio(tk.Tk):
         ttk.Spinbox(controls_custom,from_=15,to=60,textvariable=self.custom_duration,width=5).pack(side="left",padx=8)
         ttk.Button(controls_custom,text="Generate local video",command=self.generate_custom).pack(side="left")
         ttk.Button(controls_custom,text="Open videos",command=self.open_output).pack(side="left")
-        ttk.Label(custom,text="Exports 1080 x 1920 MP4. Original clip audio is muted. Progress appears in Activity log.").pack(anchor="w")
+        ttk.Label(custom,text="Exports selected Full HD aspect ratio. Write narration in the selected language. Original clip audio is muted. Progress appears in Activity log.").pack(anchor="w")
         animation = ttk.Frame(tabs.content, padding=16)
         tabs.add(animation,text="AI Animation")
         ttk.Label(animation,text="Cloud Animation Studio",font=("Arial",20,"bold")).pack(anchor="w")
@@ -164,7 +171,7 @@ class Studio(tk.Tk):
         self.animation_duration = tk.StringVar(value="60")
         self.animation_motion = tk.StringVar(value="1")
         self.animation_budget = tk.StringVar(value="100")
-        for label,var,values in [("Language",self.animation_language,["English","Hindi","Tamil","Telugu","Kannada"]),("Target seconds",self.animation_duration,["15","30","45","60","90"]),("Animated clips (5 seconds each)",self.animation_motion,["0","1","2","3"]),("Estimated budget INR",self.animation_budget,["50","75","100","150","200"])]:
+        for label,var,values in [("Language",self.animation_language,["English","Hindi","Tamil","Telugu","Kannada"]),("Aspect ratio",self.animation_ratio,["9:16","16:9"]),("Target seconds",self.animation_duration,["15","30","45","60","90"]),("Animated clips (5 seconds each)",self.animation_motion,["0","1","2","3"]),("Estimated budget INR",self.animation_budget,["50","75","100","150","200"])]:
             ttk.Label(animation,text=label).pack(anchor="w",pady=(8,0))
             ttk.Combobox(animation,textvariable=var,values=values,state="readonly").pack(anchor="w")
         ttk.Button(animation,text="Estimate and generate",command=self.generate_animation).pack(anchor="w",pady=12)
@@ -181,17 +188,22 @@ class Studio(tk.Tk):
         ttk.Button(auth,text="Continue with Facebook",command=lambda:self.test_auth("meta_oauth")).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Use existing Instagram credentials",command=self.use_legacy_instagram).pack(anchor="w",pady=5)
         ttk.Button(auth,text="Test Instagram connection",command=lambda:self.test_auth("instagram")).pack(anchor="w",pady=5)
-        self.auth_status = ttk.Label(auth,text="Connection results appear in Activity log.")
+        self.auth_status = ttk.Label(auth,text="Connection results appear below.")
         self.auth_status.pack(anchor="w",pady=12)
+        self.auth_log = scrolledtext.ScrolledText(auth,height=10,wrap="word")
+        self.auth_log.pack(fill="both",expand=True)
+        self.copy_button(auth,self.auth_log)
+        self.copy_button(home,self.log)
         dashboard = ttk.Frame(tabs.content, padding=12)
         tabs.add(dashboard, text="Reports and publishing")
         self.report_text = scrolledtext.ScrolledText(dashboard, height=22, wrap="word")
         controls = ttk.Frame(dashboard)
         controls.pack(fill="x")
         for label, flag in [("Today","--today"),("Yesterday","--yesterday"),("Weekly","--weekly"),("Monthly","--monthly"),("Failed","--failed"),("Pending","--pending"),("Review","--review"),("Export CSV","--export")]:
-            ttk.Button(controls,text=label,command=lambda f=flag:self.report_command([f]+(["csv"] if f=="--export" else []))).grid(row=0 if flag in ("--today","--yesterday","--weekly","--monthly") else 1,column=(["--today","--yesterday","--weekly","--monthly","--failed","--pending","--review","--export"].index(flag)%4),sticky="ew",padx=3,pady=3)
+            ttk.Button(controls,text=label,command=lambda f=flag:self.export_csv() if f=="--export" else self.report_command([f])).grid(row=0 if flag in ("--today","--yesterday","--weekly","--monthly") else 1,column=(["--today","--yesterday","--weekly","--monthly","--failed","--pending","--review","--export"].index(flag)%4),sticky="ew",padx=3,pady=3)
         for column in range(4): controls.columnconfigure(column,weight=1)
         self.report_text.pack(fill="both",expand=True,pady=10)
+        self.copy_button(dashboard,self.report_text)
         publish = ttk.Frame(dashboard)
         publish.pack(fill="x",pady=8)
         self.publish_platform = tk.StringVar(value="both")
@@ -201,6 +213,9 @@ class Studio(tk.Tk):
         ttk.Label(publish,text="Job IDs (space separated)").pack(side="left")
         ttk.Button(publish,text="Publish IDs",command=self.publish_selected).pack(side="left")
         ttk.Button(publish,text="Retry failed",command=lambda:self.publish_command(["--retry-all",self.publish_platform.get()])).pack(side="left")
+        pending = ttk.Frame(tabs.content,padding=12)
+        tabs.add(pending,text="Pending Publishing")
+        self.build_pending(pending)
         restrictions = ttk.Frame(tabs.content,padding=12)
         tabs.add(restrictions,text="Restrictions")
         self.build_restrictions(restrictions)
@@ -209,6 +224,78 @@ class Studio(tk.Tk):
         self.build_help(help_tab)
         self.after(150, self.poll)
         self.protocol("WM_DELETE_WINDOW", self.close)
+    def format_controls(self,parent,language,ratio):
+        row=ttk.Frame(parent)
+        row.pack(fill="x",pady=4)
+        ttk.Label(row,text="Language").pack(side="left")
+        ttk.Combobox(row,textvariable=language,values=["Hindi","English","Tamil","Telugu","Kannada"],state="readonly",width=12).pack(side="left",padx=8)
+        ttk.Label(row,text="Aspect ratio").pack(side="left")
+        ttk.Combobox(row,textvariable=ratio,values=["9:16","16:9"],state="readonly",width=8).pack(side="left",padx=8)
+
+    def copy_button(self,parent,widget):
+        def copy():
+            self.clipboard_clear()
+            self.clipboard_append(widget.get("1.0","end-1c"))
+        ttk.Button(parent,text="Copy log",command=copy).pack(anchor="w")
+
+    def export_csv(self):
+        path=filedialog.asksaveasfilename(defaultextension=".csv",filetypes=[("CSV","*.csv")],initialfile="video_report.csv")
+        if path:
+            self.report_command(["--export","csv","--export-path",path])
+
+    def build_pending(self,parent):
+        ttk.Label(parent,text="Pending Publishing",font=("Arial",20,"bold")).pack(anchor="w")
+        ttk.Label(parent,text="Select existing videos. Only missing, eligible destinations allowed in Restrictions are uploaded. Review uncertain uploads remotely.",wraplength=750).pack(anchor="w")
+        controls=ttk.Frame(parent)
+        controls.pack(fill="x")
+        for label,cmd in [("Refresh",self.refresh_pending),("Select all",lambda:self.select_pending(True)),("Clear selection",lambda:self.select_pending(False)),("Publish selected",self.publish_pending)]:
+            ttk.Button(controls,text=label,command=cmd).pack(side="left")
+        canvas=tk.Canvas(parent,bg="#111c30",highlightthickness=0,height=300)
+        scroll=ttk.Scrollbar(parent,orient="vertical",command=canvas.yview)
+        scroll.pack(side="right",fill="y")
+        canvas.pack(fill="both",expand=True)
+        canvas.configure(yscrollcommand=scroll.set)
+        self.pending_rows=ttk.Frame(canvas)
+        window=canvas.create_window((0,0),window=self.pending_rows,anchor="nw")
+        self.pending_rows.bind("<Configure>",lambda e:canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>",lambda e:canvas.itemconfigure(window,width=e.width))
+        self.pending_log=scrolledtext.ScrolledText(parent,height=7,wrap="word")
+        self.pending_log.pack(fill="x")
+        self.copy_button(parent,self.pending_log)
+        self.refresh_pending()
+
+    def refresh_pending(self):
+        from services.job_manager import JobManager
+        from services.restrictions import load
+        for child in self.pending_rows.winfo_children(): child.destroy()
+        self.pending_vars={}
+        policy=load()
+        for j in reversed(JobManager().get_all_jobs()):
+            if not j["video_path"] or not Path(j["video_path"]).is_file(): continue
+            missing=[p for p in ("youtube","instagram") if not j[p+"_id"] and j[p+"_status"]!="COMPLETED"]
+            if not missing: continue
+            eligible=any(policy[p.upper()+"_PUBLISH_ALLOWED"] and j[p+"_status"] in ("PENDING","FAILED") for p in missing)
+            var=tk.BooleanVar(value=False)
+            if eligible: self.pending_vars[j["id"]]=var
+            row=ttk.Frame(self.pending_rows)
+            row.pack(fill="x",pady=3)
+            ttk.Checkbutton(row,variable=var,state="normal" if eligible else "disabled").pack(side="left")
+            ttk.Label(row,text=str(j["id"])+" | "+j["topic"][:65]+" | "+", ".join(p.title()+": "+j[p+"_status"] for p in missing),wraplength=650).pack(side="left",fill="x",expand=True)
+            ttk.Button(row,text="Play",command=lambda p=j["video_path"]:os.startfile(p)).pack(side="right")
+
+    def select_pending(self,value):
+        for var in self.pending_vars.values(): var.set(value)
+
+    def publish_pending(self):
+        if self.proc and self.proc.poll() is None:
+            messagebox.showwarning("Running","Stop current work first.")
+            return
+        ids=[str(i) for i,v in self.pending_vars.items() if v.get()]
+        if not ids: return
+        self.save(".env")
+        (ROOT/".studio-stop").unlink(missing_ok=True)
+        self.launch_command(["--publish",*ids,"--platform","both"],channel="pending")
+
     def build_restrictions(self,parent):
         from services.restrictions import load, FIELDS, FLAGS
         ttk.Label(parent,text="Restrictions & Compliance",font=("Arial",20,"bold")).pack(anchor="w")
@@ -278,6 +365,8 @@ class Studio(tk.Tk):
         ttk.Label(parent,text="API credentials and setup guide",font=("Arial",18,"bold")).pack(anchor="w")
         ttk.Label(parent,text="Choose a service. Credentials belong to you; never share them with support or other users.").pack(anchor="w",pady=6)
         guides = {
+            "fal.ai": ("https://fal.ai/dashboard/keys", "Create an API key, add credits, set FAL_KEY in Settings and save. AI Animation uses cloud images and optional motion clips. Costs are estimates."),
+            "Pending Publishing": ("https://studio.youtube.com/", "Refresh the queue, select videos and publish missing destinations allowed in Restrictions. Review uncertain uploads remotely first. CSV export lets you choose a local filename. Copy logs using Copy log. Select 9:16 or 16:9 and language before generating."),
             "Getting started": ("https://docs.anthropic.com/", """1. Open Settings and enter your own API credentials. Click Save.
 2. Configure Claude, ElevenLabs and Pixabay for the standard faceless workflow.
 3. Pexels is optional; a key alone does not enable a media provider.
@@ -380,7 +469,7 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         self.save(".env")
         spec = ROOT / "database" / "animation_request.json"
         spec.parent.mkdir(exist_ok=True)
-        spec.write_text(json.dumps({"topic":topic,"language":self.animation_language.get(),"duration":seconds,"animated":animated,"budget":budget},ensure_ascii=False),encoding="utf-8")
+        spec.write_text(json.dumps({"topic":topic,"language":self.animation_language.get(),"duration":seconds,"animated":animated,"budget":budget,"ratio":self.animation_ratio.get()},ensure_ascii=False),encoding="utf-8")
         env = os.environ.copy()
         env["PYTHONUTF8"] = "1"
         env["PATH"] = str(ROOT/"bin")+os.pathsep+env.get("PATH","")
@@ -420,7 +509,7 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
             self.save(".env")
             spec = ROOT / "database" / "custom_media_request.json"
             spec.parent.mkdir(exist_ok=True)
-            spec.write_text(json.dumps({"files":self.custom_files,"duration":seconds,"script":self.custom_script.get("1.0","end-1c")},ensure_ascii=False),encoding="utf-8")
+            spec.write_text(json.dumps({"files":self.custom_files,"duration":seconds,"script":self.custom_script.get("1.0","end-1c"),"language":self.custom_language.get(),"ratio":self.custom_ratio.get()},ensure_ascii=False),encoding="utf-8")
             (ROOT / ".studio-stop").unlink(missing_ok=True)
             env = os.environ.copy()
             env["PYTHONUTF8"] = "1"
@@ -485,8 +574,8 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         env = os.environ.copy()
         env["PYTHONUTF8"] = "1"
         self.proc = subprocess.Popen([sys.executable.replace("pythonw.exe","python.exe"),"-u","-c",code],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-        self.auth_status.configure(text="Connection test started. See Activity log for result.")
-        threading.Thread(target=self.read_logs,args=(self.proc,),daemon=True).start()
+        self.auth_status.configure(text="Connection test started. See authentication log below.")
+        threading.Thread(target=self.read_logs,args=(self.proc,"auth"),daemon=True).start()
 
     def report_command(self, args):
         if self.proc and self.proc.poll() is None:
@@ -510,13 +599,13 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
             (ROOT / ".studio-stop").unlink(missing_ok=True)
             self.launch_command(args, report=True)
 
-    def launch_command(self, args, report=False):
+    def launch_command(self, args, report=False, channel="report"):
         env = os.environ.copy()
         env["PYTHONUTF8"] = "1"
         env["PATH"] = str(ROOT / "bin") + os.pathsep + env.get("PATH","")
-        self.report_text.delete("1.0","end")
+        (self.pending_log if channel=="pending" else self.report_text).delete("1.0","end")
         self.proc = subprocess.Popen([sys.executable.replace("pythonw.exe","python.exe"),"-u",str(ROOT/"check_status.py"),*args],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-        threading.Thread(target=self.read_logs,args=(self.proc,),daemon=True).start()
+        threading.Thread(target=self.read_logs,args=(self.proc,channel),daemon=True).start()
 
     def save(self, name):
         if self.proc and self.proc.poll() is None:
@@ -546,7 +635,7 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         if mode == "Upload directory only" and (not self.folder.get().strip() or not Path(self.folder.get()).is_dir()):
             messagebox.showerror("Settings", "Select a video directory.")
             return
-        for k,v in {"AUTO_PUBLISH":str(yt).lower(),"INSTAGRAM_AUTO_PUBLISH":str(ig).lower()}.items():
+        for k,v in {"AUTO_PUBLISH":str(yt).lower(),"INSTAGRAM_AUTO_PUBLISH":str(ig).lower(),"VIDEO_LANGUAGE":self.auto_language.get(),"VIDEO_ASPECT_RATIO":self.auto_ratio.get()}.items():
             set_key(str(ROOT / ".env"), k, v)
         self.editors[".env"].delete("1.0","end")
         self.editors[".env"].insert("1.0",(ROOT / ".env").read_text(encoding="utf-8"))
@@ -559,24 +648,25 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         args = [sys.executable.replace("pythonw.exe","python.exe"), "-u", str(ROOT / "studio_worker.py"), mode, self.folder.get()]
         self.proc = subprocess.Popen(args, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
         threading.Thread(target=self.read_logs, args=(self.proc,), daemon=True).start()
-    def read_logs(self, proc):
+    def read_logs(self, proc, channel="activity"):
         from dotenv import dotenv_values
         secrets = [v for k,v in dotenv_values(ROOT / ".env").items() if v and not k.endswith("_FILE") and any(x in k for x in ("KEY","TOKEN","SECRET"))]
         for line in proc.stdout:
             for secret in secrets:
                 line = line.replace(secret,"[REDACTED]")
-            self.events.put(line)
-        self.events.put(f"Worker exited: {proc.wait()}\n")
+            self.events.put((channel,line))
+        self.events.put((channel,f"Worker exited: {proc.wait()}\n"))
     def poll(self):
         self.log.configure(state="normal")
         while not self.events.empty():
-            line = self.events.get_nowait()
-            follow_log = self.log.yview()[1] >= 0.99
-            follow_report = self.report_text.yview()[1] >= 0.99
-            self.log.insert("end",line)
-            self.report_text.insert("end",line)
-            if follow_log: self.log.see("end")
-            if follow_report: self.report_text.see("end")
+            event = self.events.get_nowait()
+            channel,line = event if isinstance(event,tuple) else ("activity",event)
+            target = {"auth":self.auth_log,"report":self.report_text,"pending":self.pending_log}.get(channel,self.log)
+            follow = target.yview()[1] >= 0.99
+            target.insert("end",line)
+            if follow: target.see("end")
+            if channel == "pending" and line.startswith("Worker exited:"):
+                self.refresh_pending()
         self.log.configure(state="disabled")
         running = self.proc is not None and self.proc.poll() is None
         stopping = running and (ROOT / ".studio-stop").exists()
