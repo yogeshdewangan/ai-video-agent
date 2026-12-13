@@ -44,7 +44,7 @@ class VoiceService:
         print("ElevenLabs client initialized successfully")
 
 
-    def generate(self, text, output_file):
+    def generate(self, text, output_file, language=None):
 
         if not text or not text.strip():
             raise ValueError(
@@ -58,7 +58,7 @@ class VoiceService:
             exist_ok=True
         )
 
-        print("Generating Hindi voice-over...")
+        print(f"Generating {language or os.getenv('VIDEO_LANGUAGE', 'Hindi')} voice-over...")
 
         audio = self.client.text_to_speech.convert(
             voice_id=self.voice_id,
