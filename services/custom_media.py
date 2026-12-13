@@ -62,6 +62,8 @@ def generate(spec):
     else:
         args += ["-f","lavfi","-i","anullsrc=r=48000:cl=stereo","-map","0:v:0","-map","1:a:0","-c:a","aac"]
     run(*args,"-t",str(target),"-c:v","copy","-movflags","+faststart",final)
+    from services.job_manager import JobManager
+    JobManager().register_local_video(script[:100] or "Custom media",final)
     print("Custom video completed:",final,flush=True)
     return final
 
