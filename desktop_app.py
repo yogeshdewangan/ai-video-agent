@@ -177,18 +177,34 @@ class Studio(tk.Tk):
         tabs.add(animation,text="AI Animation")
         ttk.Label(animation,text="Cloud Animation Studio",font=("Arial",20,"bold")).pack(anchor="w")
         ttk.Label(animation,text="Original block-style stories. Cloud images and selected motion clips; no dedicated GPU required.",wraplength=650).pack(anchor="w",pady=8)
-        self.animation_topic = scrolledtext.ScrolledText(animation,height=5,wrap="word")
+        self.animation_topic = scrolledtext.ScrolledText(animation,height=3,wrap="word")
         self.animation_topic.pack(fill="x")
         self.animation_language = tk.StringVar(value="English")
         self.animation_duration = tk.StringVar(value="60")
         self.animation_motion = tk.StringVar(value="1")
         self.animation_budget = tk.StringVar(value="100")
-        for label,var,values in [("Language",self.animation_language,["English","Hindi","Tamil","Telugu","Kannada"]),("Aspect ratio",self.animation_ratio,["9:16","16:9"]),("Target seconds",self.animation_duration,["15","30","45","60","90"]),("Animated clips (5 seconds each)",self.animation_motion,["0","1","2","3"]),("Estimated budget INR",self.animation_budget,["50","75","100","150","200"])]:
-            ttk.Label(animation,text=label).pack(anchor="w",pady=(8,0))
-            ttk.Combobox(animation,textvariable=var,values=values,state="readonly").pack(anchor="w")
-        ttk.Button(animation,text="Estimate and generate",command=self.generate_animation).pack(anchor="w",pady=12)
-        ttk.Button(animation,text="Open videos",command=self.open_output).pack(anchor="w")
-        ttk.Label(animation,text="Requires FAL_KEY in Settings. Budget is an estimate, not a provider spending cap. Output is local for review.",wraplength=650).pack(anchor="w",pady=8)
+        animation_options=ttk.Frame(animation)
+        animation_options.pack(fill="x",pady=4)
+        for col in range(2):
+            animation_options.columnconfigure(col,weight=1)
+        for i,(label,var,values) in enumerate([("Language",self.animation_language,["English","Hindi","Tamil","Telugu","Kannada"]),("Aspect ratio",self.animation_ratio,["9:16","16:9"]),("Target seconds",self.animation_duration,["15","30","45","60","90"]),("Animated clips (5 seconds each)",self.animation_motion,["0","1","2","3"]),("Estimated budget INR",self.animation_budget,["50","75","100","150","200"])]):
+            cell=ttk.Frame(animation_options)
+            cell.grid(row=i//2,column=i%2,sticky="ew",padx=4,pady=2)
+            ttk.Label(cell,text=label).pack(anchor="w")
+            ttk.Combobox(cell,textvariable=var,values=values,state="readonly").pack(fill="x")
+        animation_actions=ttk.Frame(animation)
+        animation_actions.pack(fill="x",pady=4)
+        self.animation_start=ttk.Button(animation_actions,text="Estimate and generate",command=self.generate_animation)
+        self.animation_start.pack(side="left")
+        ttk.Button(animation_actions,text="Open videos",command=self.open_output).pack(side="left",padx=6)
+        ttk.Label(animation,text="Requires FAL_KEY. Budget is an estimate, not a spending cap.",wraplength=650).pack(anchor="w")
+        ttk.Label(animation,text="Animation activity log",font=("Arial",10,"bold")).pack(anchor="w")
+        animation_footer=ttk.Frame(animation)
+        animation_footer.pack(side="bottom",fill="x")
+        self.animation_log=scrolledtext.ScrolledText(animation,height=4,wrap="word")
+        self.animation_log.pack(fill="both",expand=True,pady=4)
+        self.copy_button(animation_footer,self.animation_log)
+
         reels = ttk.Frame(tabs.content,padding=16)
         tabs.add(reels,text="Reels from Videos")
         self.build_reels(reels)
@@ -494,8 +510,10 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         env = os.environ.copy()
         env["PYTHONUTF8"] = "1"
         env["PATH"] = str(ROOT/"bin")+os.pathsep+env.get("PATH","")
+        self.animation_log.delete("1.0","end")
+        self.animation_log.insert("end",f"Starting AI animation. Estimated API cost INR {cost}.\n")
         self.proc = subprocess.Popen([sys.executable.replace("pythonw.exe","python.exe"),"-u","-m","services.animation_studio",str(spec)],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-        threading.Thread(target=self.read_logs,args=(self.proc,),daemon=True).start()
+        threading.Thread(target=self.read_logs,args=(self.proc,"animation"),daemon=True).start()
 
     def add_custom(self):
         for file in filedialog.askopenfilenames(filetypes=[("Media","*.jpg *.jpeg *.png *.webp *.bmp *.mp4 *.mov *.mkv *.avi *.webm")]):
@@ -778,10 +796,14 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         while not self.events.empty():
             event = self.events.get_nowait()
             channel,line = event if isinstance(event,tuple) else ("activity",event)
-            target = {"auth":self.auth_log,"report":self.report_text,"pending":self.pending_log,"reels":self.reel_log}.get(channel,self.log)
+            target = {"auth":self.auth_log,"report":self.report_text,"pending":self.pending_log,"reels":self.reel_log,"animation":self.animation_log}.get(channel,self.log)
             follow = target.yview()[1] >= 0.99
             target.insert("end",line)
             if follow: target.see("end")
+            if channel == "animation" and line.startswith("Worker exited:"):
+                target.insert("end","Animation completed successfully.\n" if line.strip()=="Worker exited: 0" else "Animation failed. Review the error above.\n")
+                target.see("end")
+                self.refresh_pending()
             if channel == "reels":
                 if line.startswith("Reels completed:"):
                     folder=line.partition(":")[2].strip()
@@ -800,6 +822,7 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         self.log.configure(state="disabled")
         running = self.proc is not None and self.proc.poll() is None
         stopping = running and (ROOT / ".studio-stop").exists()
+        self.animation_start.configure(state="disabled" if running else "normal")
         self.reel_start.configure(state="disabled" if running else "normal")
         self.start_button.configure(state="disabled" if running else "normal")
         self.stop_button.configure(state="normal" if running and not stopping else "disabled")
