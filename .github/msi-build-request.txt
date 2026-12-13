@@ -1,1 +1,1 @@
-2026-12-13 20:42 IST: ReelZentrix branding and synchronized version display release.
+2026-12-13: Build ReelZentrix with dedicated reel logs, output folder and scene selection retries (04eddb2).
