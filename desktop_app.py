@@ -536,9 +536,28 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
                 ttk.Button(row,text="Browse",command=lambda v=var:v.set(filedialog.askopenfilename() or v.get())).pack(side="right")
         self.reel_show_movie = tk.BooleanVar(value=False)
         ttk.Checkbutton(parent,text="Show movie name in top caption",variable=self.reel_show_movie).pack(anchor="w",pady=5)
-        ttk.Button(parent,text="Analyze transcript and generate reels",command=self.generate_reels).pack(anchor="w",pady=8)
-        ttk.Button(parent,text="Open output",command=self.open_output).pack(anchor="w")
-        ttk.Label(parent,text="Original audio retained. Vertical 1080 × 1920. Claude API charges apply. Progress in Activity log. Completed clips appear in Pending Publishing.",wraplength=700).pack(anchor="w")
+        actions=ttk.Frame(parent)
+        actions.pack(fill="x",pady=4)
+        self.reel_start=ttk.Button(actions,text="Analyze transcript and generate reels",command=self.generate_reels)
+        self.reel_start.pack(side="left")
+        self.reel_output=tk.StringVar(value="")
+        self.reel_open=ttk.Button(actions,text="Open generated folder",command=self.open_reel_output,state="disabled")
+        self.reel_open.pack(side="left",padx=6)
+        ttk.Label(parent,text="Output folder").pack(anchor="w")
+        ttk.Entry(parent,textvariable=self.reel_output,state="readonly").pack(fill="x",pady=3)
+        ttk.Label(parent,text="Activity log — original audio retained; vertical Full HD; Claude API charges apply.").pack(anchor="w")
+        footer=ttk.Frame(parent)
+        footer.pack(side="bottom",fill="x")
+        self.reel_log=scrolledtext.ScrolledText(parent,height=4,wrap="word")
+        self.reel_log.pack(fill="both",expand=True,pady=4)
+        self.copy_button(footer,self.reel_log)
+
+    def open_reel_output(self):
+        path=Path(self.reel_output.get())
+        if self.reel_output.get() and path.is_dir():
+            os.startfile(str(path))
+        else:
+            messagebox.showwarning("Output folder","No generated folder is available.")
 
     def generate_reels(self):
         if self.proc and self.proc.poll() is None:
@@ -557,9 +576,14 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
             env=os.environ.copy()
             env["PYTHONUTF8"]="1"
             env["PATH"]=str(ROOT/"bin")+os.pathsep+env.get("PATH","")
+            self.reel_log.delete("1.0","end")
+            self.reel_output.set("")
+            self.reel_open.configure(state="disabled")
+            self.reel_log.insert("end","Starting reel generation...\n")
             self.proc=subprocess.Popen([sys.executable.replace("pythonw.exe","python.exe"),"-u","-m","services.reels_from_video",str(spec)],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-            threading.Thread(target=self.read_logs,args=(self.proc,),daemon=True).start()
+            threading.Thread(target=self.read_logs,args=(self.proc,"reels"),daemon=True).start()
         except Exception as error:
+            self.reel_log.insert("end",f"Error: {error}\n")
             messagebox.showerror("Reels from Videos",str(error))
 
     def generate_custom(self):
@@ -754,15 +778,29 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         while not self.events.empty():
             event = self.events.get_nowait()
             channel,line = event if isinstance(event,tuple) else ("activity",event)
-            target = {"auth":self.auth_log,"report":self.report_text,"pending":self.pending_log}.get(channel,self.log)
+            target = {"auth":self.auth_log,"report":self.report_text,"pending":self.pending_log,"reels":self.reel_log}.get(channel,self.log)
             follow = target.yview()[1] >= 0.99
             target.insert("end",line)
             if follow: target.see("end")
+            if channel == "reels":
+                if line.startswith("Reels completed:"):
+                    folder=line.partition(":")[2].strip()
+                    if Path(folder).is_dir():
+                        self.reel_output.set(folder)
+                        self.reel_open.configure(state="normal")
+                if line.startswith("Worker exited:"):
+                    self.refresh_pending()
+                    if line.strip() == "Worker exited: 0":
+                        target.insert("end","Generation finished successfully.\n")
+                    else:
+                        target.insert("end","Generation failed. Review the error above.\n")
+                    target.see("end")
             if channel == "pending" and line.startswith("Worker exited:"):
                 self.refresh_pending()
         self.log.configure(state="disabled")
         running = self.proc is not None and self.proc.poll() is None
         stopping = running and (ROOT / ".studio-stop").exists()
+        self.reel_start.configure(state="disabled" if running else "normal")
         self.start_button.configure(state="disabled" if running else "normal")
         self.stop_button.configure(state="normal" if running and not stopping else "disabled")
         self.state_label.configure(text="●  STOPPING" if stopping else "●  RUNNING" if running else "●  READY",fg="#fbbf24" if stopping else "#60a5fa" if running else "#34d399")
