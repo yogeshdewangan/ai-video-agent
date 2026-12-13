@@ -31,8 +31,11 @@ def publish(manager, jobs, platform, failed_only=False):
     runner.auto_publish = 'youtube' in ps
     runner.instagram_auto_publish = 'instagram' in ps
     for j in jobs:
-        if Path('.studio-stop').exists():
-            break
+        if not j: continue
+        j = manager.get_job(j['id'])
+        if j['status'] in ('PROCESSING','GENERATED'):
+            print('Automation owns this job; retry after completion:',j['id'])
+            continue
         if not j['video_path'] or not Path(j['video_path']).is_file():
             print('Missing video:',j['id'])
             continue
