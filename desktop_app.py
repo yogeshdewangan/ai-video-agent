@@ -178,6 +178,9 @@ class Studio(tk.Tk):
         ttk.Button(animation,text="Estimate and generate",command=self.generate_animation).pack(anchor="w",pady=12)
         ttk.Button(animation,text="Open videos",command=self.open_output).pack(anchor="w")
         ttk.Label(animation,text="Requires FAL_KEY in Settings. Budget is an estimate, not a provider spending cap. Output is local for review.",wraplength=650).pack(anchor="w",pady=8)
+        reels = ttk.Frame(tabs.content,padding=16)
+        tabs.add(reels,text="Reels from Videos")
+        self.build_reels(reels)
         auth = ttk.Frame(tabs.content, padding=16)
         tabs.add(auth, text="Authentication")
         ttk.Label(auth, text="Publishing accounts", font=("Arial",20,"bold")).pack(anchor="w")
@@ -366,6 +369,7 @@ class Studio(tk.Tk):
         ttk.Label(parent,text="API credentials and setup guide",font=("Arial",18,"bold")).pack(anchor="w")
         ttk.Label(parent,text="Choose a service. Credentials belong to you; never share them with support or other users.").pack(anchor="w",pady=6)
         guides = {
+            "Reels from Videos": ("https://www.youtube.com/", "Select a local video you have permission to reuse and its matching timestamped YouTube transcript saved as TXT, SRT or VTT. Enter movie name, count, 30–60 seconds and caption language. Claude selects scenes, FFmpeg renders vertical clips with numbered top captions and original audio. Review before publishing. Claude charges apply."),
             "fal.ai": ("https://fal.ai/dashboard/keys", "Create an API key, add credits, set FAL_KEY in Settings and save. AI Animation uses cloud images and optional motion clips. Costs are estimates."),
             "Pending Publishing": ("https://studio.youtube.com/", "Refresh the queue, select videos and publish missing destinations allowed in Restrictions. Review uncertain uploads remotely first. CSV export lets you choose a local filename. Copy logs using Copy log. Select 9:16 or 16:9 and language before generating."),
             "Getting started": ("https://docs.anthropic.com/", """1. Open Settings and enter your own API credentials. Click Save.
@@ -497,6 +501,47 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
             self.media_list.insert("end",file)
         if self.custom_files:
             self.media_list.selection_set(min(i,len(self.custom_files)-1))
+
+    def build_reels(self,parent):
+        ttk.Label(parent,text="Reels from Videos",font=("Arial",20,"bold")).pack(anchor="w")
+        ttk.Label(parent,text="Claude selects scenes from a timestamped transcript matching your local video. Use content you have permission to republish.",wraplength=700).pack(anchor="w")
+        self.reel_fields={}
+        for key,label,default in [("video","Source video",""),("transcript","YouTube transcript (timestamped TXT / SRT / VTT)",""),("movie","Movie name",""),("count","Number of reels","5"),("duration","Seconds per reel (30–60)","45"),("language","Top caption language","English")]:
+            row=ttk.Frame(parent)
+            row.pack(fill="x",pady=5)
+            ttk.Label(row,text=label,width=42).pack(side="left")
+            var=tk.StringVar(value=default)
+            self.reel_fields[key]=var
+            if key=="language":
+                ttk.Combobox(row,textvariable=var,values=["English","Hindi","Tamil","Telugu","Kannada"],state="readonly").pack(side="left")
+            else:
+                ttk.Entry(row,textvariable=var).pack(side="left",fill="x",expand=True)
+            if key in ("video","transcript"):
+                ttk.Button(row,text="Browse",command=lambda v=var:v.set(filedialog.askopenfilename() or v.get())).pack(side="right")
+        ttk.Button(parent,text="Analyze transcript and generate reels",command=self.generate_reels).pack(anchor="w",pady=8)
+        ttk.Button(parent,text="Open output",command=self.open_output).pack(anchor="w")
+        ttk.Label(parent,text="Original audio retained. Vertical 1080 × 1920. Claude API charges apply. Progress in Activity log. Completed clips appear in Pending Publishing.",wraplength=700).pack(anchor="w")
+
+    def generate_reels(self):
+        if self.proc and self.proc.poll() is None:
+            messagebox.showwarning("Running","Wait for the current job.")
+            return
+        import json
+        try:
+            data={k:v.get().strip() for k,v in self.reel_fields.items()}
+            if not data["movie"] or not all(Path(data[k]).is_file() for k in ("video","transcript")) or not 1<=int(data["count"])<=100 or not 30<=int(data["duration"])<=60:
+                raise ValueError("Select video, matching transcript, movie name, 1–100 reels and 30–60 seconds.")
+            self.save(".env")
+            spec=ROOT/"database"/"reels_request.json"
+            spec.parent.mkdir(exist_ok=True)
+            spec.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+            env=os.environ.copy()
+            env["PYTHONUTF8"]="1"
+            env["PATH"]=str(ROOT/"bin")+os.pathsep+env.get("PATH","")
+            self.proc=subprocess.Popen([sys.executable.replace("pythonw.exe","python.exe"),"-u","-m","services.reels_from_video",str(spec)],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+            threading.Thread(target=self.read_logs,args=(self.proc,),daemon=True).start()
+        except Exception as error:
+            messagebox.showerror("Reels from Videos",str(error))
 
     def generate_custom(self):
         if self.proc and self.proc.poll() is None:
