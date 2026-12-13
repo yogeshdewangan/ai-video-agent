@@ -12,6 +12,9 @@ def duration(path):
 
 def generate(spec):
     from PIL import Image, ImageOps
+    from dotenv import load_dotenv
+    load_dotenv(override=True)
+    w,h = (1920,1080) if spec.get("ratio")=="16:9" else (1080,1920)
     files = [Path(p).resolve() for p in spec["files"]]
     if not files or any(not p.is_file() for p in files):
         raise ValueError("Select existing media files")
@@ -29,7 +32,7 @@ def generate(spec):
     if script:
         from services.voice_service import VoiceService
         audio = out / "voice.mp3"
-        VoiceService().generate(script,audio)
+        VoiceService().generate(script,audio,language=spec.get("language"))
         actual = duration(audio)
         if actual > target + 10 or actual > maximum:
             raise ValueError(f"Narration is {actual:.1f}s; shorten script or increase duration")
@@ -43,12 +46,12 @@ def generate(spec):
             still = out / f"still_{i:03d}.png"
             with Image.open(p) as im:
                 im = ImageOps.exif_transpose(im).convert("RGB")
-                im.thumbnail((1080,1920))
+                im.thumbnail((w,h))
                 im.save(still)
             inputs = ["-loop","1","-framerate","30","-i",still]
         else:
             inputs = ["-stream_loop","-1","-i",p]
-        run(*inputs,"-t",f"{per:.6f}","-map","0:v:0","-an","-vf","scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p","-c:v","libx264","-preset","fast","-crf","20",clip)
+        run(*inputs,"-t",f"{per:.6f}","-map","0:v:0","-an","-vf",f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p","-c:v","libx264","-preset","fast","-crf","20",clip)
         clips.append(clip)
     listing = out / "concat.txt"
     listing.write_text("".join("file '"+p.name+"'\n" for p in clips),encoding="utf-8")
