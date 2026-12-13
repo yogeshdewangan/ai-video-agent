@@ -22,7 +22,7 @@ from publishers.instagram import InstagramPublisher
 
 
 load_dotenv(override=True)
-from services.restrictions import apply, reserve_generation, GenerationBlocked
+from services.restrictions import apply, reserve_generation, GenerationBlocked, local_timestamp
 apply()
 
 
@@ -208,8 +208,8 @@ class BatchVideoRunner:
                 raise ValueError(f'Expected 15–{max_duration}-second Full HD video; found {duration:.2f}s, {video["width"]}x{video["height"]}')
             metadata = self.metadata(topic, video_path)
         except GenerationBlocked as error:
-            print(str(error))
-            return
+            print(str(error), flush=True)
+            return error.retry_at
         except MediaRateLimitError as error:
             self.job_manager.update_status(job_id, 'PENDING', error=str(error))
             time.sleep(error.retry_after)
@@ -258,14 +258,16 @@ class BatchVideoRunner:
 
                 continue
 
-            self.process_job(job)
+            retry_at = self.process_job(job)
+            delay = max(self.interval, (retry_at or 0)-time.time())
+            print(f'Next attempt: {local_timestamp(time.time()+delay)}',flush=True)
 
             print(
-                f"Waiting {self.interval} seconds "
+                f"Waiting {delay:.0f} seconds "
                 "before the next video..."
             )
 
-            time.sleep(self.interval)
+            time.sleep(delay)
 
 
 if __name__ == "__main__":
