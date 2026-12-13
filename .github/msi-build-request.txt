@@ -1,1 +1,1 @@
-2026-12-13: Build MSI with Automation Workspace/Topics and compact authentication layout.
+2026-12-13 20:42 IST: ReelZentrix branding and synchronized version display release.
