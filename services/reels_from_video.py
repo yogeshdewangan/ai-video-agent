@@ -44,16 +44,19 @@ def generate(spec):
         print(f"Rendering part {i}/{count} from {s['start']} seconds: {s.get('reason','')}",flush=True)
         folder=out/f"part_{i:03d}"
         folder.mkdir()
-        label=Image.new("RGBA",(1080,200),(0,0,0,180))
+        label=Image.new("RGBA",(1080,100),(0,0,0,180))
         draw=ImageDraw.Draw(label)
         fontname={"Hindi":"Nirmala.ttf","Tamil":"Nirmala.ttf","Telugu":"Nirmala.ttf","Kannada":"Nirmala.ttf","English":"arial.ttf"}[spec["language"]]
-        font=ImageFont.truetype(str(Path(os.environ.get("WINDIR","C:/Windows"))/"Fonts"/fontname),42)
-        draw.text((540,55),spec["movie"][:42],font=font,fill="white",anchor="mm")
-        draw.text((540,135),f"{part} {i}",font=font,fill="white",anchor="mm")
+        font=ImageFont.truetype(str(Path(os.environ.get("WINDIR","C:/Windows"))/"Fonts"/fontname),54)
+        draw.text((540,50),f"{part} {i}",font=font,fill="white",anchor="mm")
         overlay=folder/"caption.png"
         label.save(overlay)
         final=folder/"final_video.mp4"
         run("-ss",str(s["start"]),"-i",source,"-i",overlay,"-t",str(seconds),"-filter_complex","[0:v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30[v];[v][1:v]overlay=0:60[out]","-map","[out]","-map","0:a:0?","-c:v","libx264","-preset","fast","-crf","20","-pix_fmt","yuv420p","-c:a","aac","-movflags","+faststart",final)
+        movie = " ".join(spec["movie"].split())
+        movie_tag = "".join(ch for ch in movie if ch.isalnum())[:70]
+        hashtags = (["#"+movie_tag] if movie_tag else []) + ["#MovieClips","#Shorts","#Reels"]
+        (folder/"video_plan.json").write_text(json.dumps({"title":f"{movie[:75]} - {part} {i}", "description":f"{movie} | {part} {i}", "hashtags":hashtags},ensure_ascii=False,indent=2),encoding="utf-8")
         from services.job_manager import JobManager
         JobManager().register_local_video(f"{spec['movie']} - {part} {i}",final)
     (out/"scenes.json").write_text(json.dumps(scenes,ensure_ascii=False,indent=2),encoding="utf-8")
