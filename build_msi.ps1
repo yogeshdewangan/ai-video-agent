@@ -80,6 +80,7 @@ if ($long) { $long | Select-Object -ExpandProperty FullName; throw 'Payload stil
 dotnet tool install --global wix --version 5.0.2
 if ($LASTEXITCODE) { throw 'WiX installation failed' }
 New-Item dist -ItemType Directory -Force | Out-Null
-wix build installer.wxs -arch x64 -d "Payload=$stage" -d "ProductVersion=$ProductVersion" -o "dist/AI-Video-Studio-$ProductVersion-x64.msi"
+Set-Content -Path (Join-Path $stage "version.txt") -Value $ProductVersion -Encoding ascii
+wix build installer.wxs -arch x64 -d "Payload=$stage" -d "ProductVersion=$ProductVersion" -o "dist/ReelZentrix-$ProductVersion-x64.msi"
 if ($LASTEXITCODE) { throw 'MSI build failed' }
 Get-ChildItem dist -Filter '*.msi' | ForEach-Object { Write-Host ("MSI: " + $_.Name + " | MiB: " + [math]::Round($_.Length/1MB,1)) }
