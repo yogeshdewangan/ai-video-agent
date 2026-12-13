@@ -285,6 +285,7 @@ class Studio(tk.Tk):
             row.pack(fill="x",pady=3)
             ttk.Checkbutton(row,variable=var,state="normal" if eligible else "disabled").pack(side="left")
             ttk.Label(row,text=str(j["id"])+" | "+j["topic"][:65]+" | "+", ".join(p.title()+": "+j[p+"_status"] for p in missing),wraplength=650).pack(side="left",fill="x",expand=True)
+            ttk.Button(row,text="Open folder",command=lambda p=j["video_path"]:os.startfile(str(Path(p).resolve().parent))).pack(side="right",padx=(4,0))
             ttk.Button(row,text="Play",command=lambda p=j["video_path"]:os.startfile(p)).pack(side="right")
 
     def select_pending(self,value):
