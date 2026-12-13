@@ -122,6 +122,8 @@ Keep each spoken line short enough for about {seconds/count:.1f} seconds. No mar
     listing.write_text("".join("file '"+p.name+"'\n" for p in clips),encoding="utf-8")
     final = out/"final_video.mp4"
     run("-f","concat","-safe","1","-i",listing,"-c","copy","-movflags","+faststart",final)
+    from services.job_manager import JobManager
+    JobManager().register_local_video(spec["topic"][:100],final)
     print("Animation completed:",final,flush=True)
 
 if __name__ == "__main__":
