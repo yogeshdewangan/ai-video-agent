@@ -44,11 +44,20 @@ def generate(spec):
         print(f"Rendering part {i}/{count} from {s['start']} seconds: {s.get('reason','')}",flush=True)
         folder=out/f"part_{i:03d}"
         folder.mkdir()
-        label=Image.new("RGBA",(1080,100),(0,0,0,180))
+        show_movie = bool(spec.get("show_movie_name", False))
+        label=Image.new("RGBA",(1080,200 if show_movie else 100),(0,0,0,180))
         draw=ImageDraw.Draw(label)
         fontname={"Hindi":"Nirmala.ttf","Tamil":"Nirmala.ttf","Telugu":"Nirmala.ttf","Kannada":"Nirmala.ttf","English":"arial.ttf"}[spec["language"]]
         font=ImageFont.truetype(str(Path(os.environ.get("WINDIR","C:/Windows"))/"Fonts"/fontname),54)
-        draw.text((540,50),f"{part} {i}",font=font,fill="white",anchor="mm")
+        if show_movie:
+            movie = spec["movie"]
+            movie_font = font.font_variant(size=42)
+            while movie_font.size > 18 and draw.textlength(movie,font=movie_font) > 1000:
+                movie_font = movie_font.font_variant(size=movie_font.size-2)
+            while len(movie)>1 and draw.textlength(movie,font=movie_font)>1000:
+                movie=movie[:-2]+"…"
+            draw.text((540,50),movie,font=movie_font,fill="white",anchor="mm")
+        draw.text((540,145 if show_movie else 50),f"{part} {i}",font=font,fill="white",anchor="mm")
         overlay=folder/"caption.png"
         label.save(overlay)
         final=folder/"final_video.mp4"
