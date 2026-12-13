@@ -42,9 +42,16 @@ def application(env, start):
             if path == "/start" and method == "POST":
                 if len(SESSIONS) >= 200:
                     return reply({"error":"busy"},"503 Service Unavailable")
+                size = int(env.get("CONTENT_LENGTH") or 0)
+                if not 0 <= size <= 4096: return reply({"error":"invalid request"},"400 Bad Request")
+                provider = json.loads(env["wsgi.input"].read(size) or b"{}").get("provider","facebook")
+                if provider not in ("facebook","instagram"): return reply({"error":"invalid provider"},"400 Bad Request")
+                if provider=="instagram" and not all(os.getenv(k) for k in ("INSTAGRAM_APP_ID","INSTAGRAM_APP_SECRET")): return reply({"error":"Instagram Login not configured"},"503 Service Unavailable")
                 ticket, state = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-                SESSIONS[ticket] = {"state":state,"expires":time.time()+300,"status":"pending"}
+                SESSIONS[ticket] = {"state":state,"expires":time.time()+300,"status":"pending","provider":provider}
                 url = "https://www.facebook.com/"+VERSION+"/dialog/oauth?"+urlencode({"client_id":APP,"redirect_uri":CALLBACK,"state":state,"response_type":"code","scope":"pages_show_list,pages_read_engagement,instagram_basic,instagram_content_publish"})
+                if provider=="instagram":
+                    url = "https://www.instagram.com/oauth/authorize?"+urlencode({"client_id":os.environ["INSTAGRAM_APP_ID"],"redirect_uri":CALLBACK,"state":state,"response_type":"code","scope":"instagram_business_basic,instagram_business_content_publish","enable_fb_login":"0"})
                 return reply({"ticket":ticket,"url":url})
             if path == "/poll" and method == "POST":
                 size = int(env.get("CONTENT_LENGTH") or 0)
@@ -66,6 +73,21 @@ def application(env, start):
                 session["used"] = True
                 try:
                     code = query["code"][0]
+                    if session.get("provider")=="instagram":
+                        response=requests.post("https://api.instagram.com/oauth/access_token",data={"client_id":os.environ["INSTAGRAM_APP_ID"],"client_secret":os.environ["INSTAGRAM_APP_SECRET"],"grant_type":"authorization_code","redirect_uri":CALLBACK,"code":code},timeout=20,allow_redirects=False)
+                        response.raise_for_status()
+                        short=response.json()["access_token"]
+                        response=requests.get("https://graph.instagram.com/access_token",params={"grant_type":"ig_exchange_token","client_secret":os.environ["INSTAGRAM_APP_SECRET"],"access_token":short},timeout=20,allow_redirects=False)
+                        response.raise_for_status()
+                        long=response.json()
+                        token=long["access_token"]
+                        response=requests.get("https://graph.instagram.com/"+VERSION+"/me",params={"fields":"user_id,username"},headers={"Authorization":"Bearer "+token},timeout=20,allow_redirects=False)
+                        response.raise_for_status()
+                        profile=response.json()
+                        now=time.time()
+                        session["account"]={"provider":"instagram","id":str(profile["user_id"]),"username":profile["username"],"access_token":token,"issued_at":now,"expires_at":now+int(long["expires_in"])}
+                        session["status"]="complete"
+                        return reply("Connected. Return to AI Video Studio.",mime="text/plain")
                     token = graph("/oauth/access_token",client_id=APP,client_secret=SECRET,redirect_uri=CALLBACK,code=code)["access_token"]
                     token = graph("/oauth/access_token",grant_type="fb_exchange_token",client_id=APP,client_secret=SECRET,fb_exchange_token=token)["access_token"]
                     accounts = []
