@@ -5,6 +5,7 @@ import sqlite3
 import hashlib
 import functools
 import argparse
+from datetime import datetime, timedelta
 from pathlib import Path
 
 class PublishingBlocked(RuntimeError):
@@ -37,15 +38,20 @@ def guarded(platform):
             interval = policy[prefix + "_MIN_UPLOAD_INTERVAL_SECONDS"]
             key = digest(video_file)
             now = time.time()
+            today = datetime.fromtimestamp(now).replace(hour=0,minute=0,second=0,microsecond=0)
             with connect() as db:
                 db.execute("BEGIN IMMEDIATE")
                 if db.execute("SELECT 1 FROM pauses WHERE platform=?", (platform,)).fetchone():
                     raise PublishingBlocked(platform + ": paused; review account and explicitly resume")
                 if db.execute("SELECT 1 FROM attempts WHERE platform=? AND digest=?", (platform,key)).fetchone():
                     raise PublishingBlocked("Video already attempted; verify remotely before any further action")
-                count, last = db.execute("SELECT count(*),max(ts) FROM attempts WHERE platform=? AND ts>?", (platform,now-86400)).fetchone()
+                count = db.execute("SELECT count(*) FROM attempts WHERE platform=? AND ts>=?", (platform,today.timestamp())).fetchone()[0]
+                last = db.execute("SELECT max(ts) FROM attempts WHERE platform=?", (platform,)).fetchone()[0]
+                if now >= (today+timedelta(hours=23,minutes=50)).timestamp():
+                    raise PublishingBlocked(platform + ": daily publishing window closed; next window " + str(today+timedelta(days=1)))
                 if count >= limit or (last is not None and now-last < interval):
-                    raise PublishingBlocked(platform + ": local publishing limit or interval reached")
+                    retry = max((today+timedelta(days=1)).timestamp() if count>=limit else now, (last or 0)+interval)
+                    raise PublishingBlocked(platform + ": local publishing limit or interval reached; next eligible " + str(datetime.fromtimestamp(retry)))
                 db.execute("INSERT INTO attempts VALUES (?,?,?,?)", (platform,key,now,"REVIEW"))
                 db.execute("DELETE FROM approvals WHERE platform=? AND digest=?", (platform,key))
             try:
