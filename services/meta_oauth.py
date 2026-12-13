@@ -46,9 +46,36 @@ def save_account(account):
     temp.write_text(json.dumps(account), encoding="utf-8")
     temp.replace(TOKEN)
 
+def import_token(token):
+    """Validate and renew a manually obtained direct Instagram long-lived token."""
+    token = token.strip()
+    if not token:
+        raise ValueError("Enter a direct Instagram long-lived token.")
+    try:
+        response = requests.get("https://graph.instagram.com/refresh_access_token",
+            params={"grant_type":"ig_refresh_token","access_token":token},
+            timeout=30,allow_redirects=False)
+        data = response.json()
+        if not response.ok or not data.get("access_token") or int(data.get("expires_in",0)) <= 0:
+            raise RuntimeError("Token renewal rejected. Use a valid direct Instagram long-lived token at least 24 hours old, not a Facebook Page token.")
+        now = time.time()
+        response = requests.get("https://graph.instagram.com/"+os.getenv("META_API_VERSION","v27.0")+"/me",
+            params={"fields":"user_id,username"},headers={"Authorization":"Bearer "+data["access_token"]},
+            timeout=30,allow_redirects=False)
+        profile = response.json()
+        if not response.ok or not profile.get("user_id") or not profile.get("username"):
+            raise RuntimeError("Instagram account discovery failed.")
+        account = {"provider":"instagram","id":str(profile["user_id"]),"username":profile["username"],
+                   "access_token":data["access_token"],"issued_at":now,"expires_at":now+int(data["expires_in"])}
+        return account
+    except requests.RequestException:
+        raise RuntimeError("Instagram token validation unavailable; check network.") from None
+    except (ValueError,KeyError):
+        raise RuntimeError("Unexpected Instagram token response.") from None
+
 def refresh(force=False):
     if not TOKEN.exists():
-        raise RuntimeError("Sign in with Instagram first.")
+        raise RuntimeError("Import a direct Instagram long-lived token first.")
     account = json.loads(TOKEN.read_text(encoding="utf-8"))
     if account.get("provider") != "instagram":
         raise RuntimeError("Facebook tokens cannot use Instagram renewal. Sign in with Instagram.")
