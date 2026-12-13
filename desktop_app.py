@@ -24,7 +24,7 @@ class SidebarPages(tk.Frame):
         self.content.pack(side="left",fill="both",expand=True,padx=(20,0))
         self.pages = []
         self.buttons = []
-        tk.Label(self.nav,text="AI VIDEO STUDIO\nCreator workspace",justify="left",bg="#111827",fg="#94a3b8",font=("Arial",10)).pack(side="bottom",anchor="w",padx=20,pady=20)
+        tk.Label(self.nav,text="ReelZentrix\nCreator workspace",justify="left",bg="#111827",fg="#94a3b8",font=("Arial",10)).pack(side="bottom",anchor="w",padx=20,pady=20)
 
     def add(self, page, text):
         index = len(self.pages)
@@ -46,7 +46,7 @@ class SidebarPages(tk.Frame):
 class Studio(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("AI Video Studio")
+        self.title("ReelZentrix")
         self.geometry("1320x860")
         self.minsize(1100, 740)
         self.configure(bg="#0b1220")
@@ -79,7 +79,10 @@ class Studio(tk.Tk):
         self.option_add("*Text.padY", 10)
         header = tk.Frame(self,bg="#0b1220",padx=24,pady=18)
         header.pack(fill="x")
-        tk.Label(header,text="AI  /  VIDEO STUDIO",font=("Arial",24,"bold"),fg="#f8fafc",bg="#0b1220").pack(side="left")
+        tk.Label(header,text="ReelZentrix",font=("Arial",24,"bold"),fg="#f8fafc",bg="#0b1220").pack(side="left")
+        version_file = ROOT / "version.txt"
+        version = version_file.read_text(encoding="utf-8-sig").strip() if version_file.exists() else "Development"
+        tk.Label(header,text=f"v{version}" if version != "Development" else version,font=("Arial",10,"bold"),fg="#94a3b8",bg="#0b1220").pack(side="right",padx=(16,0))
         self.state_label = tk.Label(header,text="●  READY",font=("Arial",11,"bold"),fg="#34d399",bg="#0b1220")
         self.state_label.pack(side="right")
         tk.Label(self,text="CREATE   /   AUTOMATE   /   PUBLISH",fg="#93a9cc",bg="#0b1220",font=("Arial",10,"bold"),anchor="w",padx=26).pack(fill="x")
