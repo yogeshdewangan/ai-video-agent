@@ -84,6 +84,7 @@ class Studio(tk.Tk):
         self.state_label.pack(side="right")
         tk.Label(self,text="CREATE   /   AUTOMATE   /   PUBLISH",fg="#93a9cc",bg="#0b1220",font=("Arial",10,"bold"),anchor="w",padx=26).pack(fill="x")
         self.proc = None
+        self.commands = {}
         self.events = queue.Queue()
         self.mode = tk.StringVar(value="Automatic")
         self.folder = tk.StringVar()
@@ -290,13 +291,9 @@ class Studio(tk.Tk):
         for var in self.pending_vars.values(): var.set(value)
 
     def publish_pending(self):
-        if self.proc and self.proc.poll() is None:
-            messagebox.showwarning("Running","Stop current work first.")
-            return
         ids=[str(i) for i,v in self.pending_vars.items() if v.get()]
         if not ids: return
         self.save(".env")
-        (ROOT/".studio-stop").unlink(missing_ok=True)
         self.launch_command(["--publish",*ids,"--platform","both"],channel="pending")
 
     def build_restrictions(self,parent):
@@ -606,9 +603,6 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         threading.Thread(target=self.read_logs,args=(self.proc,"auth"),daemon=True).start()
 
     def report_command(self, args):
-        if self.proc and self.proc.poll() is None:
-            messagebox.showwarning("Running","Stop worker before running report commands.")
-            return
         self.launch_command(args, report=True)
 
     def publish_selected(self):
@@ -619,21 +613,27 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         self.publish_command(["--publish", *ids, "--platform", self.publish_platform.get()])
 
     def publish_command(self, args):
-        if self.proc and self.proc.poll() is None:
-            messagebox.showwarning("Running","Stop worker before publishing.")
-            return
         if messagebox.askyesno("Publish","Publish eligible existing videos to selected accounts?"):
             self.save(".env")
-            (ROOT / ".studio-stop").unlink(missing_ok=True)
             self.launch_command(args, report=True)
 
     def launch_command(self, args, report=False, channel="report"):
+        mutating = any(a in args for a in ("--publish","--retry-all","--retry","--queue-instagram"))
+        key = "publish" if mutating else "report"
+        if any(self.commands.get(k) and self.commands[k].poll() is None for k in (key,channel)):
+            messagebox.showwarning("Running","A command is already running.")
+            return
+        if any(p.poll() is None and getattr(p,"log_channel",None)==channel for p in self.commands.values()):
+            messagebox.showwarning("Running","This log is busy.")
+            return
         env = os.environ.copy()
         env["PYTHONUTF8"] = "1"
         env["PATH"] = str(ROOT / "bin") + os.pathsep + env.get("PATH","")
         (self.pending_log if channel=="pending" else self.report_text).delete("1.0","end")
-        self.proc = subprocess.Popen([sys.executable.replace("pythonw.exe","python.exe"),"-u",str(ROOT/"check_status.py"),*args],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-        threading.Thread(target=self.read_logs,args=(self.proc,channel),daemon=True).start()
+        proc = subprocess.Popen([sys.executable.replace("pythonw.exe","python.exe"),"-u",str(ROOT/"check_status.py"),*args],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        proc.log_channel = channel
+        self.commands[key] = proc
+        threading.Thread(target=self.read_logs,args=(proc,channel),daemon=True).start()
 
     def save(self, name):
         if self.proc and self.proc.poll() is None:
@@ -707,6 +707,9 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
             (ROOT / ".studio-stop").touch()
             self.events.put("Stop requested. Finishing current job safely.\n")
     def close(self):
+        if any(p.poll() is None for p in self.commands.values()):
+            messagebox.showinfo('Running','Wait for report or publishing commands to finish.')
+            return
         if self.proc and self.proc.poll() is None:
             self.stop()
             messagebox.showinfo("Stopping","Wait for the current job to finish before closing.")
