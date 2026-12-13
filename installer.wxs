@@ -1,12 +1,12 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="AI Video Studio" Manufacturer="AI Video Studio" Version="$(var.ProductVersion)" UpgradeCode="E44A37C4-9A5C-4F44-B78E-17B02A29C693" Scope="perUser">
+  <Package Name="ReelZentrix" Manufacturer="ReelZentrix" Version="$(var.ProductVersion)" UpgradeCode="E44A37C4-9A5C-4F44-B78E-17B02A29C693" Scope="perUser">
     <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="INSTALLFOLDER" Name="AI Video Studio" />
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
-    <Feature Id="Main" Title="AI Video Studio" Level="1">
+    <Feature Id="Main" Title="ReelZentrix" Level="1">
       <ComponentGroupRef Id="PayloadFiles" />
       <ComponentRef Id="ShortcutComponent" />
     </Feature>
@@ -17,7 +17,7 @@
     </ComponentGroup>
     <DirectoryRef Id="ProgramMenuFolder">
       <Component Id="ShortcutComponent" Guid="*">
-        <Shortcut Id="StudioShortcut" Name="AI Video Studio" Target="[INSTALLFOLDER]runtime\pythonw.exe" Arguments="&quot;[INSTALLFOLDER]desktop_app.py&quot;" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="StudioShortcut" Name="ReelZentrix" Target="[INSTALLFOLDER]runtime\pythonw.exe" Arguments="&quot;[INSTALLFOLDER]desktop_app.py&quot;" WorkingDirectory="INSTALLFOLDER" />
         <RegistryValue Root="HKCU" Key="Software\AI Video Studio" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </DirectoryRef>
