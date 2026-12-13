@@ -16,8 +16,10 @@ class InstagramPublisher:
 
     def __init__(self):
 
-        from services.meta_oauth import credentials
-        self.access_token, self.user_id = credentials()
+        from services.meta_oauth import account_credentials
+        account = account_credentials()
+        self.access_token, self.user_id = account["access_token"], account["id"]
+        self.provider = account.get("provider","facebook")
 
         self.api_version = os.getenv(
             "META_API_VERSION",
@@ -49,7 +51,7 @@ class InstagramPublisher:
             )
 
         self.base_url = (
-            f"https://graph.facebook.com/"
+            ("https://graph.instagram.com/" if self.provider=="instagram" else "https://graph.facebook.com/") +
             f"{self.api_version}"
         )
 
@@ -210,7 +212,7 @@ class InstagramPublisher:
             "GET",
             self.user_id,
             params={
-                "fields": "id,username"
+                "fields": "user_id,username" if self.provider=="instagram" else "id,username"
             }
         )
 
