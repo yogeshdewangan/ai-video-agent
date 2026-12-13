@@ -56,6 +56,8 @@ def generate(spec):
     from anthropic import Anthropic
     from services.voice_service import VoiceService
     from services.restrictions import reserve_generation
+    w,h = (1920,1080) if spec.get("ratio")=="16:9" else (1080,1920)
+    composition = "landscape" if w>h else "vertical"
     seconds, animated = int(spec["duration"]), int(spec["animated"])
     if not 15 <= seconds <= 90 or not 0 <= animated <= 3:
         raise ValueError("Invalid duration or animated scene count")
@@ -75,7 +77,7 @@ def generate(spec):
 Topic: {spec['topic'][:1000]}
 Language: {spec['language']}. Duration: {seconds} seconds. Exactly {count} scenes.
 Return only JSON object with character_description (English, consistent appearance) and scenes array.
-Each scene has narration (short spoken line in requested language), image_prompt (English, vertical 3D scene), motion_prompt (English).
+Each scene has narration (short spoken line in requested language), image_prompt (English, {composition} 3D scene), motion_prompt (English).
 Keep each spoken line short enough for about {seconds/count:.1f} seconds. No markdown."""}])
     raw = "".join(b.text for b in response.content if b.type == "text").strip()
     if raw.startswith("```"):
@@ -93,13 +95,13 @@ Keep each spoken line short enough for about {seconds/count:.1f} seconds. No mar
     for i, scene in enumerate(scenes):
         print(f"Generating scene {i+1}/{count}",flush=True)
         audio = out/f"voice_{i:03d}.mp3"
-        voice.generate(scene["narration"],audio)
+        voice.generate(scene["narration"],audio,language=spec["language"])
         print("Checking narration duration", flush=True)
         length = max(per,duration(audio)+0.2)
         if length > per+3:
             raise ValueError("Narration too long for scene")
         print("Requesting FLUX scene image", flush=True)
-        image = fal("fal-ai/flux/schnell",{"prompt": "Original colorful block-style 3D cartoon, vertical composition. "+plan["character_description"]+" "+scene["image_prompt"],"image_size":"portrait_16_9","num_images":1})
+        image = fal("fal-ai/flux/schnell",{"prompt": f"Original colorful block-style 3D cartoon, {composition} composition. "+plan["character_description"]+" "+scene["image_prompt"],"image_size":"landscape_16_9" if w>h else "portrait_16_9","num_images":1})
         still = out/f"scene_{i:03d}.jpg"
         download(image["images"][0]["url"],still)
         if i < animated:
@@ -108,10 +110,10 @@ Keep each spoken line short enough for about {seconds/count:.1f} seconds. No mar
             media = out/f"motion_{i:03d}.mp4"
             download(video["video"]["url"],media)
             inputs = ["-stream_loop","-1","-i",media]
-            vf = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,setsar=1"
+            vf = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps=30,setsar=1"
         else:
             inputs = ["-loop","1","-framerate","30","-i",still]
-            vf = "scale=2160:3840:force_original_aspect_ratio=increase,crop=2160:3840,zoompan=z='min(zoom+0.0005,1.12)':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=30,setsar=1"
+            vf = f"scale={w*2}:{h*2}:force_original_aspect_ratio=increase,crop={w*2}:{h*2},zoompan=z='min(zoom+0.0005,1.12)':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={w}x{h}:fps=30,setsar=1"
         clip = out/f"clip_{i:03d}.mp4"
         print("Assembling scene with FFmpeg", flush=True)
         run(*inputs,"-i",audio,"-map","0:v:0","-map","1:a:0","-vf",vf,"-af","apad","-t",str(length),"-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p","-c:a","aac","-ar","48000","-ac","2",clip)
