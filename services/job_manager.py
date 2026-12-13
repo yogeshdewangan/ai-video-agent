@@ -158,6 +158,14 @@ class JobManager:
             for platform in ('youtube', 'instagram'):
                 connection.execute(f"UPDATE video_jobs SET {platform}_status='UPLOAD_REVIEW' WHERE {platform}_status='UPLOADING'")
 
+    def register_local_video(self, topic, path):
+        path = str(Path(path).resolve())
+        with self.connect() as connection:
+            if connection.execute("SELECT 1 FROM video_jobs WHERE video_path=?", (path,)).fetchone():
+                return
+            result = connection.execute("INSERT INTO video_jobs(topic,status,video_path) VALUES (?, 'LOCAL_COMPLETED', ?)", (topic+" ["+Path(path).parent.name+"]",path))
+            connection.execute("INSERT INTO job_events(job_id,kind,status) VALUES (?,'generation','COMPLETED')",(result.lastrowid,))
+
     def get_all_jobs(self):
 
         with self.connect() as connection:
