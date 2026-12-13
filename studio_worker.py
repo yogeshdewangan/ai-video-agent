@@ -58,6 +58,7 @@ def main():
     if mode=="Upload directory only":
         upload_directory(sys.argv[2])
         return
+    from services.restrictions import local_timestamp
     from batch_runner import BatchVideoRunner
     runner = BatchVideoRunner()
     runner.job_manager.recover_interrupted_jobs()
@@ -65,10 +66,12 @@ def main():
         runner.load_topics()
         job = runner.job_manager.get_next_job()
         if job is None:
-            print("Waiting for topics")
+            print("Waiting for topics. Next check:",local_timestamp(time.time()+runner.idle_interval),flush=True)
             wait(runner.idle_interval)
         else:
-            runner.process_job(job)
-            wait(runner.interval)
+            retry_at = runner.process_job(job)
+            delay = max(runner.interval,(retry_at or 0)-time.time())
+            print('Next attempt:',local_timestamp(time.time()+delay),flush=True)
+            wait(delay)
 if __name__=="__main__":
     main()
