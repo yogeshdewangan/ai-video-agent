@@ -175,19 +175,20 @@ class Studio(tk.Tk):
         ttk.Label(custom,text="Exports selected Full HD aspect ratio. Write narration in the selected language. Original clip audio is muted. Progress appears in Activity log.").pack(anchor="w")
         animation = ttk.Frame(tabs.content, padding=16)
         tabs.add(animation,text="AI Animation")
-        ttk.Label(animation,text="Cloud Animation Studio",font=("Arial",20,"bold")).pack(anchor="w")
-        ttk.Label(animation,text="Original block-style stories. Cloud images and selected motion clips; no dedicated GPU required.",wraplength=650).pack(anchor="w",pady=8)
+        ttk.Label(animation,text="Pixabay Animation Studio",font=("Arial",20,"bold")).pack(anchor="w")
+        ttk.Label(animation,text="Cartoon stories using Pixabay illustrations and stock animation clips. Local motion effects; no fal.ai charges.",wraplength=650).pack(anchor="w",pady=8)
         self.animation_topic = scrolledtext.ScrolledText(animation,height=3,wrap="word")
         self.animation_topic.pack(fill="x")
         self.animation_language = tk.StringVar(value="English")
         self.animation_duration = tk.StringVar(value="60")
         self.animation_motion = tk.StringVar(value="1")
-        self.animation_budget = tk.StringVar(value="100")
+        self.animation_budget = tk.StringVar(value="30")
+        self.animation_style = tk.StringVar(value="Block-style cartoon")
         animation_options=ttk.Frame(animation)
         animation_options.pack(fill="x",pady=4)
         for col in range(2):
             animation_options.columnconfigure(col,weight=1)
-        for i,(label,var,values) in enumerate([("Language",self.animation_language,["English","Hindi","Tamil","Telugu","Kannada"]),("Aspect ratio",self.animation_ratio,["9:16","16:9"]),("Target seconds",self.animation_duration,["15","30","45","60","90"]),("Animated clips (5 seconds each)",self.animation_motion,["0","1","2","3"]),("Estimated budget INR",self.animation_budget,["50","75","100","150","200"])]):
+        for i,(label,var,values) in enumerate([("Language",self.animation_language,["English","Hindi","Tamil","Telugu","Kannada"]),("Aspect ratio",self.animation_ratio,["9:16","16:9"]),("Target seconds",self.animation_duration,["15","30","45","60","90"]),("Preferred stock animation scenes",self.animation_motion,["0","1","2","3"]),("Cartoon style",self.animation_style,["Block-style cartoon","3D cartoon","2D cartoon","Animal stories"]),("Estimated budget INR",self.animation_budget,["15","30","50","75","100","150","200"])]):
             cell=ttk.Frame(animation_options)
             cell.grid(row=i//2,column=i%2,sticky="ew",padx=4,pady=2)
             ttk.Label(cell,text=label).pack(anchor="w")
@@ -196,8 +197,10 @@ class Studio(tk.Tk):
         animation_actions.pack(fill="x",pady=4)
         self.animation_start=ttk.Button(animation_actions,text="Estimate and generate",command=self.generate_animation)
         self.animation_start.pack(side="left")
-        ttk.Button(animation_actions,text="Open videos",command=self.open_output).pack(side="left",padx=6)
-        ttk.Label(animation,text="Requires FAL_KEY. Budget is an estimate, not a spending cap.",wraplength=650).pack(anchor="w")
+        self.animation_output=tk.StringVar(value="")
+        ttk.Button(animation_actions,text="Open videos",command=lambda: os.startfile(self.animation_output.get()) if Path(self.animation_output.get()).is_dir() and self.animation_output.get() else self.open_output()).pack(side="left",padx=6)
+        ttk.Entry(animation,textvariable=self.animation_output,state="readonly").pack(fill="x",pady=3)
+        ttk.Label(animation,text="Requires PIXABAY_API_KEY, Claude and ElevenLabs. Budget is an estimate, not a spending cap.",wraplength=650).pack(anchor="w")
         ttk.Label(animation,text="Animation activity log",font=("Arial",10,"bold")).pack(anchor="w")
         animation_footer=ttk.Frame(animation)
         animation_footer.pack(side="bottom",fill="x")
@@ -506,10 +509,11 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         self.save(".env")
         spec = ROOT / "database" / "animation_request.json"
         spec.parent.mkdir(exist_ok=True)
-        spec.write_text(json.dumps({"topic":topic,"language":self.animation_language.get(),"duration":seconds,"animated":animated,"budget":budget,"ratio":self.animation_ratio.get()},ensure_ascii=False),encoding="utf-8")
+        spec.write_text(json.dumps({"topic":topic,"language":self.animation_language.get(),"duration":seconds,"animated":animated,"budget":budget,"ratio":self.animation_ratio.get(),"style":self.animation_style.get()},ensure_ascii=False),encoding="utf-8")
         env = os.environ.copy()
         env["PYTHONUTF8"] = "1"
         env["PATH"] = str(ROOT/"bin")+os.pathsep+env.get("PATH","")
+        self.animation_output.set("")
         self.animation_log.delete("1.0","end")
         self.animation_log.insert("end",f"Starting AI animation. Estimated API cost INR {cost}.\n")
         self.proc = subprocess.Popen([sys.executable.replace("pythonw.exe","python.exe"),"-u","-m","services.animation_studio",str(spec)],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
@@ -800,6 +804,10 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
             follow = target.yview()[1] >= 0.99
             target.insert("end",line)
             if follow: target.see("end")
+            if channel == "animation" and line.startswith("Animation completed:"):
+                final=Path(line.partition(":")[2].strip())
+                if final.is_file():
+                    self.animation_output.set(str(final.parent))
             if channel == "animation" and line.startswith("Worker exited:"):
                 target.insert("end","Animation completed successfully.\n" if line.strip()=="Worker exited: 0" else "Animation failed. Review the error above.\n")
                 target.see("end")
