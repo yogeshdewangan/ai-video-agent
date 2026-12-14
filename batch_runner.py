@@ -212,7 +212,7 @@ class BatchVideoRunner:
             info = json.loads(probe.stdout)
             duration = float(info['format']['duration'])
             video = next(s for s in info['streams'] if s['codec_type']=='video')
-            max_duration = 100 if Path(video_path).parent.name.startswith("animation_") else 61 if Path(video_path).parent.parent.name.startswith("reels_") else 60 if Path(video_path).parent.name.startswith("custom_") else 35
+            max_duration = 100 if Path(video_path).parent.name.startswith("animation_") else 61 if Path(video_path).parent.parent.name.startswith("reels_") else 300 if Path(video_path).parent.name.startswith("custom_") else 35
             if not 15 <= duration <= max_duration or (video['width'],video['height']) not in ((1080,1920),(1920,1080)):
                 raise ValueError(f'Expected 15–{max_duration}-second Full HD video; found {duration:.2f}s, {video["width"]}x{video["height"]}')
             metadata = self.metadata(topic, video_path)
