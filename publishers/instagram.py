@@ -1,4 +1,4 @@
-from services.publishing_safety import guarded
+from services.publishing_safety import guarded, IndividualMediaError
 
 import os
 import time
@@ -67,6 +67,27 @@ class InstagramPublisher:
     # ==========================================
 
 
+    def validate_video(self, video_file):
+        try:
+            probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_streams", "-show_format",
+                 "-of", "json", str(video_file)],
+                capture_output=True, text=True, check=True, timeout=60)
+            info = json.loads(probe.stdout)
+            video = next(s for s in info["streams"] if s["codec_type"] == "video")
+            audio = next(s for s in info["streams"] if s["codec_type"] == "audio")
+            duration = float(info["format"]["duration"])
+            if not (3 <= duration <= 900 and video["codec_name"] == "h264"
+                    and (video["width"], video["height"]) == (1080, 1920)
+                    and video.get("pix_fmt") == "yuv420p"
+                    and audio["codec_name"] == "aac"
+                    and int(audio["sample_rate"]) == 48000
+                    and int(audio["channels"]) == 2):
+                raise ValueError("Expected H.264 1080x1920 yuv420p, AAC stereo 48kHz, 3–900 seconds")
+            print(f"Instagram media validated: {duration:.2f}s, H.264, AAC", flush=True)
+        except (ValueError, KeyError, StopIteration, subprocess.SubprocessError) as error:
+            raise IndividualMediaError(f"Instagram media validation failed: {error}") from None
+
     def optimize_video(self, video_file):
 
         video_file = Path(video_file).resolve()
@@ -118,10 +139,11 @@ class InstagramPublisher:
 
         print("\nOptimizing video for Instagram...")
 
-        subprocess.run(
-            command,
-            check=True
-        )
+        try:
+            subprocess.run(command, check=True, timeout=600)
+        except subprocess.SubprocessError as error:
+            raise IndividualMediaError(f"Instagram encoding failed: {error}") from None
+        self.validate_video(output_file)
 
         original_size = (
             video_file.stat().st_size / (1024 * 1024)
@@ -138,14 +160,14 @@ class InstagramPublisher:
         return output_file
 
 
-    def _parse_response(self, response):
+    def _parse_response(self, response, operation='unknown'):
 
         try:
             data = response.json()
 
         except ValueError:
             raise RuntimeError(
-                f"Invalid Meta API response. "
+                f"Instagram {operation}: Invalid Meta API response. "
                 f"HTTP Status: {response.status_code}"
             ) from None
 
@@ -179,8 +201,17 @@ class InstagramPublisher:
 
             print("==========================")
 
-            raise RuntimeError(
-                f"Instagram API request failed. "
+            debug = data.get("debug_info") or {}
+            error_type = debug.get("type")
+            error_class = IndividualMediaError if (
+                operation == "upload_video_file"
+                and response.status_code == 400
+                and error_type == "ProcessingFailedError"
+                and debug.get("retriable") is False
+                and not data.get("error")
+            ) else RuntimeError
+            raise error_class(
+                f"Instagram {operation} failed. "
                 f"HTTP {response.status_code}: {raw_response}"
             )
 
@@ -200,7 +231,7 @@ class InstagramPublisher:
             **kwargs
         )
 
-        return self._parse_response(response)
+        return self._parse_response(response, f'{method} {endpoint}')
 
     # ==========================================
     # VERIFY INSTAGRAM ACCOUNT
@@ -329,7 +360,7 @@ class InstagramPublisher:
                 allow_redirects=False
             )
 
-        data = self._parse_response(response)
+        data = self._parse_response(response, 'upload_video_file')
 
         if data.get("success") is not True:
             raise RuntimeError(
@@ -388,8 +419,8 @@ class InstagramPublisher:
 
             if status in ("ERROR", "EXPIRED"):
 
-                raise RuntimeError(
-                    f"Instagram processing failed: "
+                raise IndividualMediaError(
+                    f"Instagram container {container_id} processing failed: "
                     f"{data.get('status', status)}"
                 )
 
