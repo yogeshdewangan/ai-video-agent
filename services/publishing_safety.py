@@ -25,6 +25,26 @@ def connect():
     db.commit()
     return db
 
+def platform_hold(platform, policy=None):
+    """Read platform-wide holds before selecting or preparing another upload."""
+    from services.restrictions import load
+    policy = policy or load()
+    prefix = platform.upper()
+    now = time.time()
+    today = datetime.fromtimestamp(now).replace(hour=0,minute=0,second=0,microsecond=0)
+    tomorrow = (today+timedelta(days=1)).timestamp()
+    with connect() as db:
+        if db.execute("SELECT 1 FROM pauses WHERE platform=?", (platform,)).fetchone():
+            return "paused; review account and explicitly resume"
+        count = db.execute("SELECT count(*) FROM attempts WHERE platform=? AND ts>=? AND ts<?",(platform,today.timestamp(),tomorrow)).fetchone()[0]
+        last = db.execute("SELECT max(ts) FROM attempts WHERE platform=?",(platform,)).fetchone()[0]
+    interval = 60 if os.getenv("REELZENTRIX_SCHEDULED_PUBLISH") == "1" else policy[prefix+"_MIN_UPLOAD_INTERVAL_SECONDS"]
+    if count >= policy[prefix+"_DAILY_UPLOAD_LIMIT"] or now >= (today+timedelta(hours=23,minutes=50)).timestamp():
+        return "daily publishing limit/window reached; next eligible " + str(datetime.fromtimestamp(max(tomorrow,(last or 0)+interval)))
+    if last is not None and now < last+interval:
+        return "publishing interval reached; next eligible " + str(datetime.fromtimestamp(last+interval))
+    return None
+
 def guarded(platform):
     def decorate(fn):
         @functools.wraps(fn)
