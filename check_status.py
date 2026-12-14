@@ -24,30 +24,58 @@ def select_jobs(manager, status=None, platform='both'):
     return [j for j in manager.get_all_jobs() if not status or (j['video_path'] and any(j[p+'_status']==status for p in ps))]
 
 def publish(manager, jobs, platform, failed_only=False):
+    import time
     from batch_runner import BatchVideoRunner
+    from services.publishing_safety import platform_hold
+    from services.restrictions import load
     runner = BatchVideoRunner()
     ps = PLATFORMS if platform == 'both' else (platform,)
-    ps = tuple(p for p in ps if getattr(runner, 'auto_publish' if p=='youtube' else 'instagram_auto_publish'))
-    runner.auto_publish = 'youtube' in ps
-    runner.instagram_auto_publish = 'instagram' in ps
-    for j in jobs:
-        if not j: continue
-        j = manager.get_job(j['id'])
-        if j['status'] in ('PROCESSING','GENERATED'):
-            print('Automation owns this job; retry after completion:',j['id'])
-            continue
-        if not j['video_path'] or not Path(j['video_path']).is_file():
-            print('Missing video:',j['id'])
-            continue
-        eligible = False
+    stop = Path(".pending-stop")
+    queue_file = Path("database/pending_publish_queue.json")
+    ids = sorted({j['id'] for j in jobs if j})
+    queue_file.write_text(json.dumps({"ids":ids,"platform":platform}),encoding="utf-8")
+    for job_id in ids:
+        j = manager.get_job(job_id)
         for p in ps:
-            state = j[p+'_status']
-            if state == 'FAILED' and not j[p+'_id']:
-                eligible |= bool(manager.retry_platform(j['id'],p))
-            elif state == 'PENDING' and not failed_only and not j[p+'_id']:
-                eligible = True
-        if eligible:
-            runner.process_job(manager.get_job(j['id']))
+            if j['status'] != 'PROCESSING' and j['video_path'] and j[p+'_status']=='FAILED' and not j[p+'_id']:
+                manager.retry_platform(job_id,p)
+    notices = {}
+    while not stop.exists():
+        policy = load()
+        runner.auto_publish = policy["YOUTUBE_PUBLISH_ALLOWED"]
+        runner.instagram_auto_publish = policy["INSTAGRAM_PUBLISH_ALLOWED"]
+        waiting = False
+        for p in ps:
+            if stop.exists():
+                break
+            if not policy[p.upper()+"_PUBLISH_ALLOWED"]:
+                continue
+            pending = []
+            for job_id in ids:
+                j = manager.get_job(job_id)
+                if j['status'] != 'PROCESSING' and j['video_path'] and Path(j['video_path']).is_file() and j[p+'_status']=='PENDING' and not j[p+'_id']:
+                    pending.append(j)
+            if not pending:
+                continue
+            hold = platform_hold(p,policy)
+            if hold:
+                if notices.get(p) != hold:
+                    print(f"{p}: {hold}; {len(pending)} selected videos pending",flush=True)
+                    notices[p] = hold
+                if not hold.startswith("paused"):
+                    waiting = True
+                continue
+            waiting = True
+            notices.pop(p,None)
+            runner.process_job(pending[0],only_platform=p)
+        if not waiting:
+            print("No eligible selected uploads remain. Review paused, failed or uncertain uploads separately.",flush=True)
+            break
+        for _ in range(30):
+            if stop.exists():
+                break
+            time.sleep(1)
+    print("Publishing worker stopped; unfinished videos remain in the database.",flush=True)
 
 def main():
     parser = argparse.ArgumentParser()
@@ -56,6 +84,7 @@ def main():
     for flag in ('failed','pending','review','retry-all'):
         parser.add_argument('--'+flag,nargs='?',const='both',choices=(*PLATFORMS,'both'))
     parser.add_argument('--publish',type=int,nargs='+')
+    parser.add_argument('--resume-pending',action='store_true')
     parser.add_argument('--platform',choices=(*PLATFORMS,'both'),default='both')
     parser.add_argument('--queue-instagram',type=int)
     parser.add_argument('--retry',nargs=2)
@@ -70,6 +99,10 @@ def main():
         print('Queued:',manager.queue_backfill(args.queue_instagram))
     if args.retry:
         print('Queued:',manager.retry_platform(int(args.retry[1]),args.retry[0]))
+    if args.resume_pending:
+        saved = json.loads(Path('database/pending_publish_queue.json').read_text(encoding='utf-8'))
+        publish(manager,[manager.get_job(i) for i in saved['ids']],saved['platform'])
+        return
     if args.retry_all or args.publish:
         jobs=select_jobs(manager,'FAILED',args.retry_all) if args.retry_all else [manager.get_job(i) for i in args.publish]
         publish(manager,jobs,args.retry_all or args.platform,bool(args.retry_all))
