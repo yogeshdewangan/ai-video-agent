@@ -1,1 +1,1 @@
-2026-12-14: Build platform-wide publishing holds and skip repeated blocked upload attempts.
+2026-12-14: Build continuous pending publishing with saved queue, stop and resume controls.
