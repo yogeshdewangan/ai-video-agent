@@ -20,6 +20,8 @@ def upload_directory(folder):
     db.execute("CREATE TABLE IF NOT EXISTS uploads (digest TEXT, platform TEXT, status TEXT, media_id TEXT, PRIMARY KEY(digest,platform))")
     db.commit()
     from services.restrictions import load
+    from services.publishing_safety import platform_hold
+    held = set()
     policy = load()
     platforms = [p for p in ("youtube","instagram") if policy[p.upper()+"_PUBLISH_ALLOWED"]]
     print("Publishing destinations:", ", ".join(platforms) or "none", flush=True)
@@ -29,6 +31,13 @@ def upload_directory(folder):
             digest = hashlib.file_digest(stream,"sha256").hexdigest()
         for platform in platforms:
             if STOP.exists(): break
+            if platform in held:
+                continue
+            hold = platform_hold(platform, policy)
+            if hold:
+                print(f'{platform}: {hold}; remaining files left untouched', flush=True)
+                held.add(platform)
+                continue
             if db.execute("SELECT 1 FROM uploads WHERE digest=? AND platform=?",(digest,platform)).fetchone():
                 print("Already uploaded or needs review:",file.name,platform)
                 continue
@@ -48,8 +57,10 @@ def upload_directory(folder):
                 print("Published",file.name,platform,media_id)
             except PublishingBlocked as e:
                 print('Publishing safety hold:', str(e))
+                held.add(platform)
             except Exception as e:
                 print("Upload failed; verify remote account before retry:",str(e))
+                held.add(platform)
             finally:
                 if platform=="instagram" and publisher: publisher.close()
     db.close()
