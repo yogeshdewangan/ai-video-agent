@@ -169,7 +169,9 @@ class Studio(tk.Tk):
         controls_custom.pack(fill="x",pady=8)
         ttk.Label(controls_custom,text="Target seconds").pack(side="left")
         self.custom_duration = tk.StringVar(value="30")
-        ttk.Spinbox(controls_custom,from_=15,to=60,textvariable=self.custom_duration,width=5).pack(side="left",padx=8)
+        self.custom_auto_duration = tk.BooleanVar(value=True)
+        ttk.Checkbutton(controls_custom,text="Auto duration",variable=self.custom_auto_duration).pack(side="left",padx=4)
+        ttk.Spinbox(controls_custom,from_=15,to=300,textvariable=self.custom_duration,width=5).pack(side="left",padx=8)
         ttk.Button(controls_custom,text="Generate local video",command=self.generate_custom).pack(side="left")
         ttk.Button(controls_custom,text="Open videos",command=self.open_output).pack(side="left")
         ttk.Label(custom,text="Exports selected Full HD aspect ratio. Write narration in the selected language. Original clip audio is muted. Progress appears in Activity log.").pack(anchor="w")
@@ -624,12 +626,14 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         import json
         try:
             seconds = int(self.custom_duration.get())
-            if not self.custom_files or not 15 <= seconds <= 60:
-                raise ValueError("Select media and a duration from 15 to 60 seconds.")
+            from services.restrictions import load
+            maximum = load()["CUSTOM_MAX_DURATION"]
+            if not self.custom_files or not 15 <= seconds <= maximum:
+                raise ValueError(f"Select media and a duration from 15 to {maximum} seconds.")
             self.save(".env")
             spec = ROOT / "database" / "custom_media_request.json"
             spec.parent.mkdir(exist_ok=True)
-            spec.write_text(json.dumps({"files":self.custom_files,"duration":seconds,"script":self.custom_script.get("1.0","end-1c"),"language":self.custom_language.get(),"ratio":self.custom_ratio.get()},ensure_ascii=False),encoding="utf-8")
+            spec.write_text(json.dumps({"files":self.custom_files,"duration":seconds,"auto_duration":self.custom_auto_duration.get(),"script":self.custom_script.get("1.0","end-1c"),"language":self.custom_language.get(),"ratio":self.custom_ratio.get()},ensure_ascii=False),encoding="utf-8")
             (ROOT / ".studio-stop").unlink(missing_ok=True)
             env = os.environ.copy()
             env["PYTHONUTF8"] = "1"
