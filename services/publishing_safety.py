@@ -11,6 +11,10 @@ from pathlib import Path
 class PublishingBlocked(RuntimeError):
     pass
 
+class IndividualMediaError(RuntimeError):
+    """Media-specific failure before publication; never automatically retry."""
+
+
 def digest(file):
     with open(file, "rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -34,8 +38,9 @@ def platform_hold(platform, policy=None):
     today = datetime.fromtimestamp(now).replace(hour=0,minute=0,second=0,microsecond=0)
     tomorrow = (today+timedelta(days=1)).timestamp()
     with connect() as db:
-        if db.execute("SELECT 1 FROM pauses WHERE platform=?", (platform,)).fetchone():
-            return "paused; review account and explicitly resume"
+        row = db.execute("SELECT until FROM pauses WHERE platform=?", (platform,)).fetchone()
+        if row:
+            return "paused; review account and explicitly resume; cooldown until " + str(datetime.fromtimestamp(row[0]))
         count = db.execute("SELECT count(*) FROM attempts WHERE platform=? AND ts>=? AND ts<?",(platform,today.timestamp(),tomorrow)).fetchone()[0]
         last = db.execute("SELECT max(ts) FROM attempts WHERE platform=?",(platform,)).fetchone()[0]
     interval = 60 if os.getenv("REELZENTRIX_SCHEDULED_PUBLISH") == "1" else policy[prefix+"_MIN_UPLOAD_INTERVAL_SECONDS"]
@@ -85,6 +90,10 @@ def guarded(platform):
                 with connect() as db:
                     db.execute("UPDATE attempts SET state='COMPLETED' WHERE platform=? AND digest=?", (platform,key))
                 return result
+            except IndividualMediaError:
+                with connect() as db:
+                    db.execute("UPDATE attempts SET state='MEDIA_FAILED' WHERE platform=? AND digest=?", (platform,key))
+                raise
             except Exception:
                 with connect() as db:
                     db.execute("INSERT OR REPLACE INTO pauses VALUES (?,?)", (platform,time.time()+policy['UPLOAD_COOLDOWN_HOURS']*3600))
