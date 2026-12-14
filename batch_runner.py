@@ -162,7 +162,8 @@ class BatchVideoRunner:
             else:
                 publisher = InstagramPublisher()
                 publisher.verify_account()
-            self.job_manager.set_platform(job_id, platform, 'UPLOADING')
+            if not self.job_manager.claim_platform(job_id, platform):
+                return
             started = True
             if platform == 'youtube':
                 media_id = publisher.upload(video_file=video_path, title=title, description=description, tags=tags)
@@ -186,7 +187,7 @@ class BatchVideoRunner:
             if platform == 'instagram' and publisher is not None:
                 publisher.close()
 
-    def process_job(self, job):
+    def process_job(self, job, generate_only=False, only_platform=None):
         job_id, topic = job['id'], job['topic']
         video_path = job['video_path']
         print(f'\nJOB {job_id}: {topic}')
@@ -220,7 +221,13 @@ class BatchVideoRunner:
             print(f'Generation/validation failed: {error}')
             return
         platforms = [p for p, enabled in [('youtube', self.auto_publish), ('instagram', self.instagram_auto_publish)] if enabled]
+        if generate_only:
+            self.job_manager.update_status(job_id, 'GENERATED' if platforms else 'LOCAL_COMPLETED', video_path=video_path)
+            print(f'Job {job_id}: generated and queued; publishing deferred', flush=True)
+            return
         for platform in platforms:
+            if only_platform and platform != only_platform:
+                continue
             self.publish_platform(self.job_manager.get_job(job_id), platform, video_path, metadata)
         job = self.job_manager.get_job(job_id)
         states = [job[f'{p}_status'] for p in platforms]
