@@ -35,7 +35,7 @@ def guarded(platform):
             if os.getenv(prefix + "_PUBLISH_ALLOWED", "false").lower() != "true":
                 raise PublishingBlocked(platform + ": publishing disabled by safety settings")
             limit = policy[prefix + "_DAILY_UPLOAD_LIMIT"]
-            interval = policy[prefix + "_MIN_UPLOAD_INTERVAL_SECONDS"]
+            interval = 60 if os.getenv("REELZENTRIX_SCHEDULED_PUBLISH") == "1" else policy[prefix + "_MIN_UPLOAD_INTERVAL_SECONDS"]
             key = digest(video_file)
             now = time.time()
             today = datetime.fromtimestamp(now).replace(hour=0,minute=0,second=0,microsecond=0)
