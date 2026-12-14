@@ -1,1 +1,1 @@
-2026-12-13: Build ReelZentrix Pixabay-only animation engine and dedicated logs.
+2026-12-14: Build daily batch-first generation and dynamic scheduled publishing.
