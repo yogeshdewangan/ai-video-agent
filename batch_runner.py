@@ -1,4 +1,4 @@
-from services.publishing_safety import PublishingBlocked
+from services.publishing_safety import PublishingBlocked, IndividualMediaError
 
 import os
 import json
@@ -176,6 +176,9 @@ class BatchVideoRunner:
             if not media_id:
                 raise RuntimeError('Publisher returned no media ID')
             self.job_manager.set_platform(job_id, platform, 'COMPLETED', media_id=str(media_id))
+        except IndividualMediaError as error:
+            self.job_manager.set_platform(job_id, platform, 'UPLOAD_REVIEW', error=str(error))
+            print(f'{platform} individual media failure; excluded from automatic retries: {error}', flush=True)
         except PublishingBlocked as error:
             self.job_manager.set_platform(job_id, platform, 'UPLOAD_REVIEW' if 'already attempted' in str(error) else 'PENDING', error=str(error))
             print(f'{platform} safety hold: {error}')
