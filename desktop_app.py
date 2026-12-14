@@ -116,7 +116,7 @@ class Studio(tk.Tk):
             tk.Label(tile,text=detail,bg="#1e293b",fg="#a5b4fc",font=("Arial",10)).pack(anchor="w")
         ttk.Label(home,text="WORKFLOW",font=("Arial",10,"bold")).pack(anchor="w")
         ttk.Combobox(home, textvariable=self.mode, state="readonly", values=["Automatic", "Upload directory only"]).pack(fill="x", pady=8)
-        ttk.Label(home,text="Publishing destinations are controlled in Restrictions.",wraplength=650).pack(anchor="w")
+        ttk.Label(home,text="Automatic: generate daily batch first, then publish oldest queued videos at dynamic intervals until 11:50 PM. Set daily limits in Restrictions.",wraplength=650).pack(anchor="w")
         self.format_controls(home,self.auto_language,self.auto_ratio)
         ttk.Entry(home, textvariable=self.folder).pack(fill="x", pady=8)
         ttk.Button(home, text="Select existing MP4 folder (upload only)", command=lambda: self.folder.set(filedialog.askdirectory())).pack(anchor="w")
@@ -353,7 +353,7 @@ class Studio(tk.Tk):
         for key,(default,low,high) in FIELDS.items():
             row = ttk.Frame(form)
             row.pack(fill="x",pady=4)
-            ttk.Label(row,text=key.replace("_"," ").title()).pack(side="left")
+            ttk.Label(row,text=({"GENERATION_DAILY_LIMIT":"Daily generation attempts (batch size)","YOUTUBE_DAILY_UPLOAD_LIMIT":"YouTube videos per day","INSTAGRAM_DAILY_UPLOAD_LIMIT":"Instagram videos per day","YOUTUBE_MIN_UPLOAD_INTERVAL_SECONDS":"YouTube manual upload interval (seconds)","INSTAGRAM_MIN_UPLOAD_INTERVAL_SECONDS":"Instagram manual upload interval (seconds)","BATCH_INTERVAL_SECONDS":"Legacy batch interval (seconds)"}).get(key,key.replace("_"," ").title())).pack(side="left")
             var = tk.StringVar(value=str(values[key]))
             self.restriction_vars[key] = var
             ttk.Spinbox(row,from_=low,to=high,textvariable=var,width=10).pack(side="right")
@@ -362,7 +362,7 @@ class Studio(tk.Tk):
             var = tk.BooleanVar(value=values[key])
             self.restriction_vars[key] = var
             ttk.Checkbutton(form,text=key.replace("_"," ").title(),variable=var).pack(anchor="w",pady=5)
-        ttk.Label(form,text="Publishing allowed authorizes automatic uploads. Fixed protections: duplicate blocking, Instagram quota check, 15–35s faceless output.",wraplength=650).pack(anchor="w",pady=8)
+        ttk.Label(form,text="Automatic publishing uses remaining daily time, with at least 60 seconds between attempts per platform. Manual uploads retain configured intervals. Duplicate blocking and platform quota checks remain active.",wraplength=650).pack(anchor="w",pady=8)
         ttk.Button(form,text="Save restrictions",style="Start.TButton",command=self.save_restrictions).pack(anchor="w",pady=8)
         ttk.Button(form,text="Resume YouTube after account review",command=lambda:self.resume_platform("youtube")).pack(anchor="w")
         ttk.Button(form,text="Resume Instagram after account review",command=lambda:self.resume_platform("instagram")).pack(anchor="w")
