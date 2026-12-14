@@ -1,1 +1,1 @@
-Build request 2026-12-14 19:31 IST - Instagram media failure isolation
+2026-12-14: Build Auto Duration, custom media voice caching and 300-second support.
