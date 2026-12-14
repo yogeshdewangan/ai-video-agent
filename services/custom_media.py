@@ -1,4 +1,7 @@
 import json
+import math
+import hashlib
+import os
 import subprocess
 import sys
 import uuid
@@ -21,8 +24,9 @@ def generate(spec):
     from services.restrictions import load, reserve_generation
     maximum = load()["CUSTOM_MAX_DURATION"]
     target = int(spec["duration"])
+    auto = spec.get("auto_duration", True)
     if not 15 <= target <= maximum:
-        raise ValueError("Duration must be 15–60 seconds")
+        raise ValueError(f"Duration must be 15–{maximum} seconds")
     reserve_generation()
     root = Path(__file__).resolve().parent.parent
     out = root / "output" / ("custom_"+uuid.uuid4().hex[:12])
@@ -32,11 +36,36 @@ def generate(spec):
     if script:
         from services.voice_service import VoiceService
         audio = out / "voice.mp3"
-        VoiceService().generate(script,audio,language=spec.get("language"))
+        cache = root / "database" / "custom_voice_cache"
+        cache.mkdir(parents=True, exist_ok=True)
+        key = hashlib.sha256(json.dumps([script, spec.get("language"), sorted((k,v) for k,v in os.environ.items() if k.startswith("ELEVENLABS_") and "KEY" not in k)], ensure_ascii=False).encode()).hexdigest()
+        cached = cache / (key + ".mp3")
+        import shutil
+        print(f"Estimated narration: {len(script.split()) / 2:.0f}s (approximate)", flush=True)
+        if cached.is_file() and cached.stat().st_size:
+            shutil.copyfile(cached, audio)
+            print("Reusing cached narration", flush=True)
+        else:
+            VoiceService().generate(script,audio,language=spec.get("language"))
+            if duration(audio) > 0:
+                temp = cache / (key + "." + uuid.uuid4().hex + ".tmp")
+                shutil.copyfile(audio, temp)
+                temp.replace(cached)
         actual = duration(audio)
-        if actual > target + 10 or actual > maximum:
-            raise ValueError(f"Narration is {actual:.1f}s; shorten script or increase duration")
-        target = max(target,actual)
+        if not math.isfinite(actual) or actual <= 0:
+            raise ValueError("Invalid narration duration")
+        if auto:
+            target = max(15, math.ceil(actual))
+        elif actual > target and actual <= target * 1.10:
+            adjusted = out / "voice_adjusted.mp3"
+            run("-i", audio, "-af", f"atempo={actual / target:.6f}", adjusted)
+            audio = adjusted
+            target = max(target, math.ceil(duration(audio)))
+        elif actual > target:
+            raise ValueError(f"Narration is {actual:.1f}s; choose Auto Duration or increase duration")
+        if target > maximum:
+            raise ValueError(f"Narration requires {target}s; configured maximum is {maximum}s. Cached voice can be reused.")
+        print(f"Final target duration: {target}s", flush=True)
     per = target / len(files)
     clips = []
     for i,p in enumerate(files):
