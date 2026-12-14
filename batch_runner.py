@@ -151,6 +151,10 @@ class BatchVideoRunner:
         job_id = job['id']
         if job[f'{platform}_status'] != 'PENDING' or job[f'{platform}_id']:
             return
+        from services.publishing_safety import platform_hold
+        hold = platform_hold(platform)
+        if hold:
+            return
         started = False
         publisher = None
         try:
