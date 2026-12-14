@@ -1,1 +1,1 @@
-2026-12-14: Build Auto Duration, custom media voice caching and 300-second support.
+2026-12-14: Instagram official quota scheduling and quota preflight before upload ledger.
