@@ -1,4 +1,4 @@
-from services.publishing_safety import PublishingBlocked
+from services.publishing_safety import PublishingBlocked, IndividualMediaError
 import os
 import sys
 import time
@@ -55,7 +55,12 @@ def upload_directory(folder):
                 db.execute("UPDATE uploads SET status='COMPLETED',media_id=? WHERE digest=? AND platform=?",(str(media_id),digest,platform))
                 db.commit()
                 print("Published",file.name,platform,media_id)
+            except IndividualMediaError as e:
+                print("Individual media failure; review required:", str(e), flush=True)
             except PublishingBlocked as e:
+                if "official quota" in str(e):
+                    db.execute("DELETE FROM uploads WHERE digest=? AND platform=? AND status='UPLOAD_REVIEW'", (digest,platform))
+                    db.commit()
                 print('Publishing safety hold:', str(e))
                 held.add(platform)
             except Exception as e:
@@ -71,7 +76,7 @@ def main():
         return
     from datetime import datetime, timedelta
     from services.restrictions import local_timestamp, load
-    from services.publishing_safety import connect
+    from services.publishing_safety import connect, platform_hold
     from batch_runner import BatchVideoRunner
     runner = BatchVideoRunner()
     runner.job_manager.recover_interrupted_jobs()
@@ -108,6 +113,16 @@ def main():
                     and j["video_path"] and Path(j["video_path"]).is_file()
                     and j[platform+"_status"] == "PENDING" and not j[platform+"_id"]]
             if not jobs:
+                continue
+            if platform == "instagram":
+                hold = platform_hold(platform, policy)
+                if hold:
+                    if last_schedule.get(platform) != hold:
+                        print(f"{platform}: {hold}", flush=True)
+                        last_schedule[platform] = hold
+                    continue
+                runner.process_job(jobs[0], only_platform=platform)
+                last_schedule.pop(platform, None)
                 continue
             with connect() as db:
                 paused = db.execute("SELECT 1 FROM pauses WHERE platform=?", (platform,)).fetchone()
