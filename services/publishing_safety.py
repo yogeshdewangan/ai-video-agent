@@ -26,6 +26,7 @@ def connect():
     db.execute("CREATE TABLE IF NOT EXISTS attempts (platform TEXT, digest TEXT, ts REAL, state TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS approvals (platform TEXT, digest TEXT, PRIMARY KEY(platform,digest))")
     db.execute("CREATE TABLE IF NOT EXISTS pauses (platform TEXT PRIMARY KEY, until REAL)")
+    db.execute("CREATE TABLE IF NOT EXISTS quota_wait (platform TEXT PRIMARY KEY, until REAL)")
     db.commit()
     return db
 
@@ -41,10 +42,13 @@ def platform_hold(platform, policy=None):
         row = db.execute("SELECT until FROM pauses WHERE platform=?", (platform,)).fetchone()
         if row:
             return "paused; review account and explicitly resume; cooldown until " + str(datetime.fromtimestamp(row[0]))
+        wait = db.execute("SELECT until FROM quota_wait WHERE platform=?", (platform,)).fetchone()
+        if wait and wait[0] > now:
+            return "official quota reached; recheck at " + str(datetime.fromtimestamp(wait[0]))
         count = db.execute("SELECT count(*) FROM attempts WHERE platform=? AND ts>=? AND ts<?",(platform,today.timestamp(),tomorrow)).fetchone()[0]
         last = db.execute("SELECT max(ts) FROM attempts WHERE platform=?",(platform,)).fetchone()[0]
     interval = 60 if os.getenv("REELZENTRIX_SCHEDULED_PUBLISH") == "1" else policy[prefix+"_MIN_UPLOAD_INTERVAL_SECONDS"]
-    if count >= policy[prefix+"_DAILY_UPLOAD_LIMIT"] or now >= (today+timedelta(hours=23,minutes=50)).timestamp():
+    if platform != "instagram" and (count >= policy[prefix+"_DAILY_UPLOAD_LIMIT"] or now >= (today+timedelta(hours=23,minutes=50)).timestamp()):
         return "daily publishing limit/window reached; next eligible " + str(datetime.fromtimestamp(max(tomorrow,(last or 0)+interval)))
     if last is not None and now < last+interval:
         return "publishing interval reached; next eligible " + str(datetime.fromtimestamp(last+interval))
@@ -72,18 +76,24 @@ def guarded(platform):
                     raise PublishingBlocked("Video already attempted; verify remotely before any further action")
                 count = db.execute("SELECT count(*) FROM attempts WHERE platform=? AND ts>=?", (platform,today.timestamp())).fetchone()[0]
                 last = db.execute("SELECT max(ts) FROM attempts WHERE platform=?", (platform,)).fetchone()[0]
-                if now >= (today+timedelta(hours=23,minutes=50)).timestamp():
+                if platform != "instagram" and now >= (today+timedelta(hours=23,minutes=50)).timestamp():
                     raise PublishingBlocked(platform + ": daily publishing window closed; next window " + str(today+timedelta(days=1)))
-                if count >= limit or (last is not None and now-last < interval):
-                    retry = max((today+timedelta(days=1)).timestamp() if count>=limit else now, (last or 0)+interval)
+                if (platform != "instagram" and count >= limit) or (last is not None and now-last < interval):
+                    retry = max((today+timedelta(days=1)).timestamp() if platform != "instagram" and count>=limit else now, (last or 0)+interval)
                     raise PublishingBlocked(platform + ": local publishing limit or interval reached; next eligible " + str(datetime.fromtimestamp(retry)))
-                db.execute("INSERT INTO attempts VALUES (?,?,?,?)", (platform,key,now,"REVIEW"))
+                if platform == "instagram":
+                    wait = db.execute("SELECT until FROM quota_wait WHERE platform=?", (platform,)).fetchone()
+                    if wait and wait[0] > now:
+                        raise PublishingBlocked("Instagram official quota reached; waiting for recheck")
+                    quota = self.get_publishing_limit()["data"][0]
+                    if int(quota["quota_usage"]) >= int(quota["config"]["quota_total"]):
+                        db.execute("INSERT OR REPLACE INTO quota_wait VALUES (?,?)", (platform,time.time()+900))
+                        db.commit()
+                        raise PublishingBlocked("Instagram official quota exhausted; recheck in 15 minutes")
+                    db.execute("DELETE FROM quota_wait WHERE platform=?", (platform,))
+                db.execute("INSERT INTO attempts VALUES (?,?,?,?)", (platform,key,time.time(),"REVIEW"))
                 db.execute("DELETE FROM approvals WHERE platform=? AND digest=?", (platform,key))
             try:
-                if platform == "instagram":
-                    quota = self.get_publishing_limit()["data"][0]
-                    if int(quota["quota_usage"]) >= int(quota["config"]["quota_total"])-1:
-                        raise PublishingBlocked("Instagram quota exhausted or safety reserve reached")
                 result = fn(self, video_file, *args, **kwargs)
                 if not result:
                     raise RuntimeError("Missing remote media ID")
