@@ -1,1 +1,1 @@
-2026-12-14: Build daily batch-first generation and dynamic scheduled publishing.
+2026-12-14: Build platform-wide publishing holds and skip repeated blocked upload attempts.
