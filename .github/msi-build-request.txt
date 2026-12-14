@@ -1,1 +1,1 @@
-2026-12-14: Build continuous pending publishing with saved queue, stop and resume controls.
+Build request 2026-12-14 19:31 IST - Instagram media failure isolation
