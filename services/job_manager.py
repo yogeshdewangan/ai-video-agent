@@ -65,6 +65,18 @@ class JobManager:
             if platform == 'instagram' and container_id is not None:
                 connection.execute('UPDATE video_jobs SET instagram_container_id=? WHERE id=?', (container_id, job_id))
 
+    def claim_platform(self, job_id, platform):
+        if platform not in ('youtube', 'instagram'):
+            raise ValueError('Unknown platform')
+        with self.connect() as connection:
+            result = connection.execute(f"UPDATE video_jobs SET {platform}_status='UPLOADING', updated_at=CURRENT_TIMESTAMP WHERE id=? AND {platform}_status='PENDING' AND COALESCE({platform}_id,'')=''", (job_id,))
+            return result.rowcount == 1
+
+    def next_generation_job(self):
+        with self.connect() as connection:
+            row = connection.execute("SELECT * FROM video_jobs WHERE status='PENDING' AND COALESCE(video_path,'')='' ORDER BY id LIMIT 1").fetchone()
+            return dict(row) if row else None
+
     def get_job(self, job_id):
         with self.connect() as connection:
             return dict(connection.execute('SELECT * FROM video_jobs WHERE id=?', (job_id,)).fetchone())
