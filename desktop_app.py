@@ -290,7 +290,7 @@ class Studio(tk.Tk):
         ttk.Label(parent,text="Select existing videos. Only missing, eligible destinations allowed in Restrictions are uploaded. Review uncertain uploads remotely.",wraplength=750).pack(anchor="w")
         controls=ttk.Frame(parent)
         controls.pack(fill="x")
-        for label,cmd in [("Refresh",self.refresh_pending),("Select all",lambda:self.select_pending(True)),("Clear selection",lambda:self.select_pending(False)),("Publish selected",self.publish_pending)]:
+        for label,cmd in [("Refresh",self.refresh_pending),("Select all",lambda:self.select_pending(True)),("Clear selection",lambda:self.select_pending(False)),("Publish selected",self.publish_pending),("Resume saved queue",self.resume_pending),("Stop publishing",self.stop_pending)]:
             ttk.Button(controls,text=label,command=cmd).pack(side="left")
         canvas=tk.Canvas(parent,bg="#111c30",highlightthickness=0,height=300)
         scroll=ttk.Scrollbar(parent,orient="vertical",command=canvas.yview)
@@ -328,6 +328,15 @@ class Studio(tk.Tk):
 
     def select_pending(self,value):
         for var in self.pending_vars.values(): var.set(value)
+
+    def stop_pending(self):
+        (ROOT / ".pending-stop").touch()
+
+    def resume_pending(self):
+        if not (ROOT / "database/pending_publish_queue.json").exists():
+            messagebox.showinfo("Publishing","No saved publishing queue.")
+            return
+        self.launch_command(["--resume-pending"],channel="pending")
 
     def publish_pending(self):
         ids=[str(i) for i,v in self.pending_vars.items() if v.get()]
@@ -729,7 +738,7 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
             self.launch_command(args, report=True)
 
     def launch_command(self, args, report=False, channel="report"):
-        mutating = any(a in args for a in ("--publish","--retry-all","--retry","--queue-instagram"))
+        mutating = any(a in args for a in ("--publish","--retry-all","--retry","--queue-instagram","--resume-pending"))
         key = "publish" if mutating else "report"
         if any(self.commands.get(k) and self.commands[k].poll() is None for k in (key,channel)):
             messagebox.showwarning("Running","A command is already running.")
@@ -737,6 +746,8 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         if any(p.poll() is None and getattr(p,"log_channel",None)==channel for p in self.commands.values()):
             messagebox.showwarning("Running","This log is busy.")
             return
+        if mutating:
+            (ROOT / ".pending-stop").unlink(missing_ok=True)
         env = os.environ.copy()
         env["PYTHONUTF8"] = "1"
         env["PATH"] = str(ROOT / "bin") + os.pathsep + env.get("PATH","")
@@ -842,7 +853,8 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
             self.events.put("Stop requested. Finishing current job safely.\n")
     def close(self):
         if any(p.poll() is None for p in self.commands.values()):
-            messagebox.showinfo('Running','Wait for report or publishing commands to finish.')
+            self.stop_pending()
+            messagebox.showinfo('Running','Stop requested. Wait for the current upload or report to finish, then close.')
             return
         if self.proc and self.proc.poll() is None:
             self.stop()
