@@ -58,20 +58,79 @@ def main():
     if mode=="Upload directory only":
         upload_directory(sys.argv[2])
         return
-    from services.restrictions import local_timestamp
+    from datetime import datetime, timedelta
+    from services.restrictions import local_timestamp, load
+    from services.publishing_safety import connect
     from batch_runner import BatchVideoRunner
     runner = BatchVideoRunner()
     runner.job_manager.recover_interrupted_jobs()
+    generation_retry = 0
+    last_schedule = {}
+    print("Generate first, then publish on dynamic daily schedule (until 11:50 PM).", flush=True)
     while not STOP.exists():
+        policy = load()
+        runner.auto_publish = policy["YOUTUBE_PUBLISH_ALLOWED"]
+        runner.instagram_auto_publish = policy["INSTAGRAM_PUBLISH_ALLOWED"]
         runner.load_topics()
-        job = runner.job_manager.get_next_job()
-        if job is None:
-            print("Waiting for topics. Next check:",local_timestamp(time.time()+runner.idle_interval),flush=True)
-            wait(runner.idle_interval)
-        else:
-            retry_at = runner.process_job(job)
-            delay = max(runner.interval,(retry_at or 0)-time.time())
-            print('Next attempt:',local_timestamp(time.time()+delay),flush=True)
-            wait(delay)
+        if time.time() >= generation_retry:
+            job = runner.job_manager.next_generation_job()
+            if job is not None:
+                retry_at = runner.process_job(job, generate_only=True)
+                if retry_at:
+                    generation_retry = retry_at
+                else:
+                    continue
+        if STOP.exists():
+            break
+        now = time.time()
+        today = datetime.fromtimestamp(now).replace(hour=0,minute=0,second=0,microsecond=0)
+        start = today.timestamp()
+        end = (today + timedelta(hours=23,minutes=49)).timestamp()
+        tomorrow = (today + timedelta(days=1)).timestamp()
+        for platform in ("youtube","instagram"):
+            if STOP.exists():
+                break
+            if not policy[platform.upper()+"_PUBLISH_ALLOWED"]:
+                continue
+            jobs = [j for j in runner.job_manager.get_all_jobs()
+                    if j["status"] in ("GENERATED","PARTIAL")
+                    and j["video_path"] and Path(j["video_path"]).is_file()
+                    and j[platform+"_status"] == "PENDING" and not j[platform+"_id"]]
+            if not jobs:
+                continue
+            with connect() as db:
+                paused = db.execute("SELECT 1 FROM pauses WHERE platform=?", (platform,)).fetchone()
+                count = db.execute("SELECT count(*) FROM attempts WHERE platform=? AND ts>=? AND ts<?",(platform,start,tomorrow)).fetchone()[0]
+                last = db.execute("SELECT max(ts) FROM attempts WHERE platform=?",(platform,)).fetchone()[0]
+            if paused:
+                key = "paused"
+                if last_schedule.get(platform) != key:
+                    print(platform + ": publishing paused; review account and resume explicitly.",flush=True)
+                    last_schedule[platform] = key
+                continue
+            remaining = min(len(jobs), max(0,policy[platform.upper()+"_DAILY_UPLOAD_LIMIT"]-count))
+            now = time.time()
+            if remaining == 0 or now > end:
+                due = tomorrow
+            elif last is None or last < start:
+                due = max(now,(last or 0)+60)
+            else:
+                due = last + max(60,(end-last)/remaining)
+                if due > end:
+                    due = tomorrow
+            if due > now:
+                key = (int(due),remaining)
+                if last_schedule.get(platform) != key:
+                    print(f"{platform}: {len(jobs)} queued; {remaining} remaining today; next publishing: {local_timestamp(due)}",flush=True)
+                    last_schedule[platform] = key
+                continue
+            print(f"{platform}: publishing queued job {jobs[0]['id']} ({remaining} remaining today)",flush=True)
+            os.environ["REELZENTRIX_SCHEDULED_PUBLISH"] = "1"
+            try:
+                runner.process_job(jobs[0],only_platform=platform)
+            finally:
+                os.environ.pop("REELZENTRIX_SCHEDULED_PUBLISH",None)
+            last_schedule.pop(platform,None)
+        wait(30)
 if __name__=="__main__":
     main()
