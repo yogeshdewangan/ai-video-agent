@@ -1,1 +1,1 @@
-2026-12-15: Build Instagram error 2207032 container reconciliation and bounded recreation fix.
+2026-12-15: Build Instagram removal of mandatory fixed cooldown, retaining verified account resume and official quota checks.
