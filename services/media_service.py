@@ -3,6 +3,7 @@ import os
 import time
 import shutil
 import math
+import re
 import requests
 import requests_cache
 
@@ -59,6 +60,7 @@ class MediaService:
             exist_ok=True
         )
 
+        self.used_assets = set()
         self.max_attempts = 4
 
         self.request_delay = int(
@@ -636,65 +638,33 @@ class MediaService:
     # ==========================================
 
     def select_media(self, scene) -> MediaAsset:
-
-        queries = list(
-            dict.fromkeys([
-                scene.search_query,
-                scene.fallback_query
-            ])
-        )
-
+        queries = list(dict.fromkeys([scene.search_query, scene.fallback_query]))
+        def words(value):
+            return set(re.findall(r"[a-z]+", value.lower())) - {"a","an","the","of","in","on","for","with","real","modern"}
+        primary = words(scene.search_query)
+        indian = bool(primary & {"india","indian"})
+        colours = primary & {"blue","red","green","white","black","yellow","orange","pink","purple","brown","cream","grey","gray","gold","beige"}
+        subjects = primary - colours - {"india","indian","north","south","east","west"}
         for query in queries:
-
             if not query or not query.strip():
-
                 continue
-
-            print(
-                f"\nSelecting media for scene "
-                f"{scene.scene_id}"
-            )
-
-            print(f"Query: {query}")
-
-            if scene.media_type == "video":
-
-                videos = self.search_videos(
-                    query
-                )
-
-                if videos:
-
-                    asset = videos[0]
-
-                    print(
-                        f"Selected video: "
-                        f"{asset.asset_id}"
-                    )
-
+            print(f"Selecting media for scene {scene.scene_id}: {query}")
+            for kind in (("video","photo") if scene.media_type == "video" else ("photo","video")):
+                assets = self.search_videos(query) if kind == "video" else self.search_photos(query)
+                def relevance(asset):
+                    tags = words(asset.tags)
+                    return (len(tags & subjects)*4 + len(tags & colours)*5
+                            + (4 if indian and tags & {"india","indian"} else 0))
+                candidates = [asset for asset in assets
+                              if (asset.media_type, asset.asset_id) not in self.used_assets
+                              and (not subjects or words(asset.tags) & subjects)
+                              and (not colours or colours <= words(asset.tags))]
+                if candidates:
+                    asset = max(candidates, key=relevance)
+                    self.used_assets.add((asset.media_type, asset.asset_id))
+                    print(f"Selected {asset.media_type}: {asset.asset_id}; tags: {asset.tags}")
                     return asset
-
-            photos = self.search_photos(
-                query
-            )
-
-            if photos:
-
-                asset = photos[0]
-
-                print(
-                    f"Selected photo: "
-                    f"{asset.asset_id}"
-                )
-
-                return asset
-
-        raise RuntimeError(
-            f"No suitable media found for "
-            f"scene {scene.scene_id}: "
-            f"{scene.search_query}"
-        )
-
+        raise RuntimeError(f"No relevant unused media found for scene {scene.scene_id}: {scene.search_query}")
 
     # ==========================================
     # DOWNLOAD MEDIA
