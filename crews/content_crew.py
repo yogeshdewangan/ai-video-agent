@@ -6,6 +6,7 @@ from agents.script_writer import create_script_writer
 from agents.visual_director import create_visual_director
 
 from models import VideoPlan
+from config import Config
 
 
 def create_content_crew():
@@ -25,7 +26,7 @@ def create_content_crew():
 
         Topic: {topic}
 
-        The content is for a Hindi educational
+        The content is for a educational
         YouTube Shorts video.
 
         Video duration: {duration} seconds.
@@ -53,7 +54,7 @@ def create_content_crew():
     script_task = Task(
 
         description="""
-        Create an engaging Hindi voice-over script.
+        Create the complete voice-over script in {language}.
 
         Topic: {topic}
         Duration: {duration} seconds. For targets of 20–25 seconds, keep spoken narration within 20–25 seconds; do not use the validation allowance as a script target.
@@ -61,9 +62,9 @@ def create_content_crew():
 
         Requirements:
 
-        1. Use natural conversational Hindi.
+        1. Use natural conversational {language}.
         2. Begin with a strong opening hook.
-        3. Target approximately 2 Hindi words per second.
+        3. Target approximately 2 spoken words per second.
         4. Divide the script into short scenes.
         5. Each scene should communicate one idea.
         6. Avoid repeated information.
@@ -75,7 +76,7 @@ def create_content_crew():
         """,
 
         expected_output="""
-        Complete Hindi narration divided into scenes,
+        Complete narration in the requested language divided into scenes,
         including opening hook, informative content
         and conclusion.
         """,
@@ -90,7 +91,7 @@ def create_content_crew():
     visual_task = Task(
 
         description="""
-        Convert the Hindi script into a complete
+        Convert the completed script into a complete
         structured video production plan.
 
         Topic: {topic}
@@ -103,7 +104,7 @@ def create_content_crew():
         - Orientation: Vertical
         - Aspect ratio: 9:16
         - Resolution: 1080x1920
-        - Language: Hindi
+        - Language: {language}
         - Media: Real photographs and videos
 
         STRICT OUTPUT REQUIREMENTS:
@@ -126,6 +127,8 @@ def create_content_crew():
 
         - scene_id
         - narration
+        - narration_english
+        - visual_keywords
         - caption
         - search_query
         - fallback_query
@@ -137,8 +140,17 @@ def create_content_crew():
         - Each scene should be around 4-7 seconds.
         - Create enough scenes for the requested duration.
         - Scene IDs must start at 1.
-        - Narration must be natural Hindi.
-        - Captions must be short Hindi phrases.
+        - Preserve the script narration verbatim in {language}; never rewrite it for search.
+        - First translate each scene faithfully into English in narration_english.
+        - Extract concrete objects, rooms, colours, directions, materials and actions into visual_keywords.
+        - Captions must be short phrases in {language}.
+        - For Vastu and Indian domestic topics prioritize authentic Indian flats, apartments, houses, kitchens, doors, balconies and interiors. Do not force Indian homes into unrelated topics.
+        - Search for the specific visible subject in the current narration, not merely the overall topic.
+        - Preserve colour and object in both queries: e.g. "Indian home blue entrance door", fallback "blue wooden front door".
+        - Use concise 2–6 word stock search phrases. Prefer real photos for specific objects and real footage for actions.
+        - Compass direction cannot be verified from an ordinary photograph. Never claim a stock door faces north or east; use a relevant door or compass illustration context without implying verified orientation.
+        - Never replace a specified object or colour with an unrelated one. For abstract claims show the concrete subject, not generic scenery.
+        - Avoid repeating the same visual concept unless narration requires it.
         - Search queries must be English.
         - Search queries must describe visible objects
           or realistic physical locations.
@@ -159,7 +171,7 @@ def create_content_crew():
         hashtags: array of strings
         scenes: non-empty array of Scene objects
 
-        Each Scene contains all seven mandatory fields.
+        Each Scene contains all nine mandatory fields.
 
         The output must include every scene required
         to generate the complete video.
