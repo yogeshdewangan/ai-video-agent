@@ -17,12 +17,16 @@ class Scene(BaseModel):
 
     narration: str = Field(
         min_length=1,
-        description="Natural Hindi voice-over narration"
+        description="Original voice-over narration in selected language"
     )
+
+    narration_english: str = Field(default="", description="Faithful English translation for visual search only")
+
+    visual_keywords: list[str] = Field(default_factory=list, description="Concrete visual objects, colours, locations, directions and actions")
 
     caption: str = Field(
         min_length=1,
-        description="Short Hindi on-screen caption"
+        description="Short on-screen caption in selected language"
     )
 
     search_query: str = Field(
