@@ -10,7 +10,7 @@ def create_visual_director():
 
         goal=(
             "Convert narration into visually engaging "
-            "scenes using relevant real-world media."
+            "scenes using relevant real-world media. Translate narration to English first, extract concrete visual details, and prioritize authentic Indian settings for Indian domestic topics."
         ),
 
         backstory=(
