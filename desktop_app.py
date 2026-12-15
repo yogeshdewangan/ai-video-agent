@@ -294,6 +294,15 @@ class Studio(tk.Tk):
         controls.pack(fill="x")
         for label,cmd in [("Refresh",self.refresh_pending),("Select all",lambda:self.select_pending(True)),("Clear selection",lambda:self.select_pending(False)),("Publish selected",self.publish_pending),("Resume saved queue",self.resume_pending),("Stop publishing",self.stop_pending)]:
             ttk.Button(controls,text=label,command=cmd).pack(side="left")
+        background = ttk.Frame(parent)
+        background.pack(fill="x",pady=6)
+        ttk.Label(background,text="Background publishing:").pack(side="left")
+        self.background_status = ttk.Label(background,text="Stopped")
+        self.background_status.pack(side="left",padx=8)
+        self.background_start = ttk.Button(background,text="Start service",command=lambda:self.launch_command(["--watch-pending"],channel="pending"))
+        self.background_start.pack(side="left",padx=4)
+        self.background_stop = ttk.Button(background,text="Stop service",command=self.stop_pending)
+        self.background_stop.pack(side="left")
         canvas=tk.Canvas(parent,bg="#111c30",highlightthickness=0,height=300)
         scroll=ttk.Scrollbar(parent,orient="vertical",command=canvas.yview)
         scroll.pack(side="right",fill="y")
@@ -742,7 +751,7 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
             self.launch_command(args, report=True)
 
     def launch_command(self, args, report=False, channel="report"):
-        mutating = any(a in args for a in ("--publish","--retry-all","--retry","--queue-instagram","--resume-pending"))
+        mutating = any(a in args for a in ("--publish","--retry-all","--retry","--queue-instagram","--resume-pending","--watch-pending"))
         key = "publish" if mutating else "report"
         if any(self.commands.get(k) and self.commands[k].poll() is None for k in (key,channel)):
             messagebox.showwarning("Running","A command is already running.")
@@ -758,6 +767,7 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         (self.pending_log if channel=="pending" else self.report_text).delete("1.0","end")
         proc = subprocess.Popen([sys.executable.replace("pythonw.exe","python.exe"),"-u",str(ROOT/"check_status.py"),*args],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
         proc.log_channel = channel
+        proc.background_watch = "--watch-pending" in args
         self.commands[key] = proc
         threading.Thread(target=self.read_logs,args=(proc,channel),daemon=True).start()
 
@@ -850,6 +860,13 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         self.start_button.configure(state="disabled" if running else "normal")
         self.stop_button.configure(state="normal" if running and not stopping else "disabled")
         self.state_label.configure(text="●  STOPPING" if stopping else "●  RUNNING" if running else "●  READY",fg="#fbbf24" if stopping else "#60a5fa" if running else "#34d399")
+        pending_proc = self.commands.get("publish")
+        busy = pending_proc is not None and pending_proc.poll() is None
+        watching = busy and getattr(pending_proc,"background_watch",False)
+        stopping_watch = watching and (ROOT / ".pending-stop").exists()
+        self.background_status.configure(text="Stopping" if stopping_watch else "Running" if watching else "Stopped")
+        self.background_start.configure(state="disabled" if busy else "normal")
+        self.background_stop.configure(state="normal" if watching and not stopping_watch else "disabled")
         self.after(150,self.poll)
     def stop(self):
         if self.proc and self.proc.poll() is None:
