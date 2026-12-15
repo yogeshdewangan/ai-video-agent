@@ -6,10 +6,10 @@ def create_script_writer():
 
     return Agent(
 
-        role="Professional Hindi Script Writer",
+        role="Professional Script Writer",
 
         goal=(
-            "Create engaging, natural Hindi narration "
+            "Create engaging, natural narration in the requested language "
             "for educational short videos."
         ),
 
