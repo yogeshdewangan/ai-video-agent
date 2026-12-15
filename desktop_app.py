@@ -165,6 +165,15 @@ class Studio(tk.Tk):
         ttk.Label(custom,text="Narration script (optional; uses configured ElevenLabs voice)").pack(anchor="w",pady=(8,0))
         self.custom_script = scrolledtext.ScrolledText(custom,height=5,wrap="word")
         self.custom_script.pack(fill="both",expand=True)
+        overlay_controls = ttk.Frame(custom)
+        overlay_controls.pack(fill="x",pady=(6,0))
+        self.custom_captions = tk.BooleanVar(value=False)
+        self.custom_brand_enabled = tk.BooleanVar(value=False)
+        self.custom_brand_name = tk.StringVar()
+        ttk.Checkbutton(overlay_controls,text="Enable captions",variable=self.custom_captions).pack(side="left")
+        ttk.Checkbutton(overlay_controls,text="Enable brand name",variable=self.custom_brand_enabled).pack(side="left",padx=8)
+        ttk.Entry(overlay_controls,textvariable=self.custom_brand_name,width=24).pack(side="left",fill="x",expand=True)
+        ttk.Label(overlay_controls,text="Top right").pack(side="left",padx=4)
         controls_custom = ttk.Frame(custom)
         controls_custom.pack(fill="x",pady=8)
         ttk.Label(controls_custom,text="Target seconds").pack(side="left")
@@ -646,9 +655,13 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
             if not self.custom_files or not 15 <= seconds <= maximum:
                 raise ValueError(f"Select media and a duration from 15 to {maximum} seconds.")
             self.save(".env")
+            if self.custom_captions.get() and not self.custom_script.get("1.0","end-1c").strip():
+                raise ValueError("Captions require a narration script.")
+            if self.custom_brand_enabled.get() and not 1 <= len(" ".join(self.custom_brand_name.get().split())) <= 40:
+                raise ValueError("Enter a brand name of 1–40 characters.")
             spec = ROOT / "database" / "custom_media_request.json"
             spec.parent.mkdir(exist_ok=True)
-            spec.write_text(json.dumps({"files":self.custom_files,"duration":seconds,"auto_duration":self.custom_auto_duration.get(),"script":self.custom_script.get("1.0","end-1c"),"language":self.custom_language.get(),"ratio":self.custom_ratio.get()},ensure_ascii=False),encoding="utf-8")
+            spec.write_text(json.dumps({"files":self.custom_files,"duration":seconds,"auto_duration":self.custom_auto_duration.get(),"script":self.custom_script.get("1.0","end-1c"),"language":self.custom_language.get(),"ratio":self.custom_ratio.get(),"captions":self.custom_captions.get(),"brand_enabled":self.custom_brand_enabled.get(),"brand_name":self.custom_brand_name.get()},ensure_ascii=False),encoding="utf-8")
             (ROOT / ".studio-stop").unlink(missing_ok=True)
             env = os.environ.copy()
             env["PYTHONUTF8"] = "1"
