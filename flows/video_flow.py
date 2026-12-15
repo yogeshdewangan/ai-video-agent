@@ -66,6 +66,7 @@ class VideoGenerationFlow(Flow[VideoState]):
                 result = crew.kickoff(
                     inputs={
                         "topic": self.state.topic,
+                        "language": getattr(Config, "VIDEO_LANGUAGE", "Hindi"),
                         "duration": self.state.duration,
                         "style": getattr(
                             Config,
@@ -189,6 +190,8 @@ class VideoGenerationFlow(Flow[VideoState]):
             )
 
             print(f"Narration: {scene.narration}")
+            print(f"English narration: {scene.narration_english}")
+            print(f"Visual keywords: {scene.visual_keywords}")
             print(f"Search: {scene.search_query}")
 
             scene_dir = job_dir / f"scene_{index:03d}"
@@ -211,6 +214,9 @@ class VideoGenerationFlow(Flow[VideoState]):
 
             media_manifest.append({
                 "scene_id": scene.scene_id,
+                "narration_english": scene.narration_english,
+                "visual_keywords": scene.visual_keywords,
+                "search_query": scene.search_query,
                 "asset": asset.model_dump(),
                 "local_file": str(media_file)
             })
