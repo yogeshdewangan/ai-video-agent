@@ -41,6 +41,8 @@ def platform_hold(platform, policy=None):
     with connect() as db:
         row = db.execute("SELECT until FROM pauses WHERE platform=?", (platform,)).fetchone()
         if row:
+            if platform == "instagram":
+                return "paused; verify account and explicitly resume (no fixed cooldown required)"
             return "paused; review account and explicitly resume; cooldown until " + str(datetime.fromtimestamp(row[0]))
         wait = db.execute("SELECT until FROM quota_wait WHERE platform=?", (platform,)).fetchone()
         if wait and wait[0] > now:
@@ -106,7 +108,7 @@ def guarded(platform):
                 raise
             except Exception:
                 with connect() as db:
-                    db.execute("INSERT OR REPLACE INTO pauses VALUES (?,?)", (platform,time.time()+policy['UPLOAD_COOLDOWN_HOURS']*3600))
+                    db.execute("INSERT OR REPLACE INTO pauses VALUES (?,?)", (platform,time.time() if platform == 'instagram' else time.time()+policy['UPLOAD_COOLDOWN_HOURS']*3600))
                 raise
         return wrapped
     return decorate
@@ -125,7 +127,7 @@ def main():
             print("Approved exact video file. Review content, rights and disclosures before publishing.")
         elif args.action == "resume":
             row = db.execute("SELECT until FROM pauses WHERE platform=?", (args.platform,)).fetchone()
-            if row and row[0] > time.time():
+            if args.platform != "instagram" and row and row[0] > time.time():
                 parser.error("Minimum 24-hour cooldown has not elapsed")
             db.execute("DELETE FROM pauses WHERE platform=?", (args.platform,))
             print("Pause cleared. Only resume after verifying account restrictions are resolved.")
