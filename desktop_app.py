@@ -174,7 +174,13 @@ class Studio(tk.Tk):
         ttk.Spinbox(controls_custom,from_=15,to=300,textvariable=self.custom_duration,width=5).pack(side="left",padx=8)
         ttk.Button(controls_custom,text="Generate local video",command=self.generate_custom).pack(side="left")
         ttk.Button(controls_custom,text="Open videos",command=self.open_output).pack(side="left")
-        ttk.Label(custom,text="Exports selected Full HD aspect ratio. Write narration in the selected language. Original clip audio is muted. Progress appears in Activity log.").pack(anchor="w")
+        ttk.Label(custom,text="Exports selected Full HD aspect ratio. Write narration in the selected language. Original clip audio is muted.").pack(anchor="w")
+        custom_log_header = ttk.Frame(custom)
+        custom_log_header.pack(fill="x",pady=(6,0))
+        ttk.Label(custom_log_header,text="Custom media generation log",font=("Arial",11,"bold")).pack(side="left")
+        self.custom_log = scrolledtext.ScrolledText(custom,height=7,wrap="word")
+        self.custom_log.pack(fill="both",expand=True,pady=4)
+        self.copy_button(custom_log_header,self.custom_log)
         animation = ttk.Frame(tabs.content, padding=16)
         tabs.add(animation,text="AI Animation")
         ttk.Label(animation,text="Pixabay Animation Studio",font=("Arial",20,"bold")).pack(anchor="w")
@@ -648,8 +654,9 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
             env["PYTHONUTF8"] = "1"
             env["PATH"] = str(ROOT / "bin") + os.pathsep + env.get("PATH","")
             self.proc = subprocess.Popen([sys.executable.replace("pythonw.exe","python.exe"),"-u","-m","services.custom_media",str(spec)],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-            threading.Thread(target=self.read_logs,args=(self.proc,),daemon=True).start()
-            messagebox.showinfo("Rendering","Custom video started. See Activity log for progress.")
+            self.custom_log.delete("1.0","end")
+            self.custom_log.insert("end","Starting custom media generation...\n")
+            threading.Thread(target=self.read_logs,args=(self.proc,"custom"),daemon=True).start()
         except Exception as error:
             messagebox.showerror("Custom media",str(error))
 
@@ -825,7 +832,7 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
         while not self.events.empty():
             event = self.events.get_nowait()
             channel,line = event if isinstance(event,tuple) else ("activity",event)
-            target = {"auth":self.auth_log,"report":self.report_text,"pending":self.pending_log,"reels":self.reel_log,"animation":self.animation_log}.get(channel,self.log)
+            target = {"auth":self.auth_log,"report":self.report_text,"pending":self.pending_log,"reels":self.reel_log,"animation":self.animation_log,"custom":self.custom_log}.get(channel,self.log)
             follow = target.yview()[1] >= 0.99
             target.insert("end",line)
             if follow: target.see("end")
@@ -850,6 +857,10 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
                     else:
                         target.insert("end","Generation failed. Review the error above.\n")
                     target.see("end")
+            if channel == "custom" and line.startswith("Worker exited:"):
+                target.insert("end","Custom video completed successfully.\n" if line.strip()=="Worker exited: 0" else "Custom video failed. Review the error above.\n")
+                target.see("end")
+                self.refresh_pending()
             if channel == "pending" and line.startswith("Worker exited:"):
                 self.refresh_pending()
         self.log.configure(state="disabled")
