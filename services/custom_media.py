@@ -7,8 +7,8 @@ import sys
 import uuid
 from pathlib import Path
 
-def run(*args):
-    subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y",*map(str,args)],check=True)
+def run(*args, cwd=None):
+    subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y",*map(str,args)],check=True,cwd=cwd)
 
 def duration(path):
     return float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(path)],text=True).strip())
@@ -27,6 +27,13 @@ def generate(spec):
     auto = spec.get("auto_duration", True)
     if not 15 <= target <= maximum:
         raise ValueError(f"Duration must be 15–{maximum} seconds")
+    script = spec.get('script', '').strip()
+    captions = bool(spec.get('captions', False))
+    brand = ' '.join(str(spec.get('brand_name', '')).split()) if spec.get('brand_enabled') else ''
+    if captions and not script:
+        raise ValueError('Captions require a narration script')
+    if spec.get('brand_enabled') and not 1 <= len(brand) <= 40:
+        raise ValueError('Enter a brand name of 1–40 characters')
     reserve_generation()
     root = Path(__file__).resolve().parent.parent
     out = root / "output" / ("custom_"+uuid.uuid4().hex[:12])
@@ -90,7 +97,41 @@ def generate(spec):
         args += ["-i",audio,"-map","0:v:0","-map","1:a:0","-af","apad","-c:a","aac","-b:a","128k"]
     else:
         args += ["-f","lavfi","-i","anullsrc=r=48000:cl=stereo","-map","0:v:0","-map","1:a:0","-c:a","aac"]
-    run(*args,"-t",str(target),"-c:v","copy","-movflags","+faststart",final)
+    filters = []
+    if captions:
+        import shutil
+        font_dir = out / "fonts"
+        font_dir.mkdir(exist_ok=True)
+        for font in (root / "assets" / "fonts").rglob("*"):
+            if font.suffix.lower() in (".ttf", ".otf"):
+                shutil.copyfile(font, font_dir / font.name)
+        words = script.split()
+        groups = [words[i:i+6] for i in range(0,len(words),6)]
+        spoken = min(target, duration(audio))
+        def stamp(seconds):
+            ms = round(seconds * 1000)
+            return f"{ms//3600000:02d}:{ms//60000%60:02d}:{ms//1000%60:02d},{ms%1000:03d}"
+        lines = []
+        offset = 0
+        for i, group in enumerate(groups, 1):
+            start = spoken * offset / len(words)
+            offset += len(group)
+            end = spoken * offset / len(words)
+            lines.append(f"{i}\n{stamp(start)} --> {stamp(end)}\n{' '.join(group)}\n")
+        (out / "captions.srt").write_text("\n".join(lines), encoding="utf-8")
+        font_name = "Noto Sans Devanagari" if spec.get("language") == "Hindi" else "Arial"
+        filters.append(f"subtitles=captions.srt:fontsdir=fonts:force_style='FontName={font_name},FontSize=18,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H80000000,BackColour=&H80000000,BorderStyle=3,Outline=2,Shadow=0,Alignment=2,MarginV=48,MarginL=24,MarginR=24'")
+        print("Adding narration captions (estimated timing)", flush=True)
+    if brand:
+        (out / "brand.txt").write_text(brand, encoding="utf-8")
+        size = min(42, max(20, int(w * 0.65 / max(1, len(brand)) / 0.65)))
+        filters.append(f"drawtext=font=Arial:textfile=brand.txt:expansion=none:fontsize={size}:fontcolor=white:box=1:boxcolor=black@0.45:boxborderw=8:x=w-tw-45:y=80")
+        print("Adding top-right brand watermark", flush=True)
+    if filters:
+        args += ["-vf", ",".join(filters), "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p"]
+    else:
+        args += ["-c:v", "copy"]
+    run(*args,"-t",str(target),"-movflags","+faststart",final,cwd=out)
     from services.job_manager import JobManager
     JobManager().register_local_video(script[:100] or "Custom media",final)
     print("Custom video completed:",final,flush=True)
