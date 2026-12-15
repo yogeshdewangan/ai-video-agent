@@ -77,6 +77,53 @@ def publish(manager, jobs, platform, failed_only=False):
             time.sleep(1)
     print("Publishing worker stopped; unfinished videos remain in the database.",flush=True)
 
+def watch_pending(manager):
+    import time
+    from batch_runner import BatchVideoRunner
+    from services.publishing_safety import platform_hold
+    from services.restrictions import load
+    runner = BatchVideoRunner()
+    stop = Path(".pending-stop")
+    notices = {}
+    print("Background publishing started; checking all pending videos every 30 seconds.", flush=True)
+    while not stop.exists():
+        try:
+            policy = load()
+            runner.auto_publish = policy["YOUTUBE_PUBLISH_ALLOWED"]
+            runner.instagram_auto_publish = policy["INSTAGRAM_PUBLISH_ALLOWED"]
+            for p in PLATFORMS:
+                if stop.exists():
+                    break
+                pending = sorted((j for j in manager.get_all_jobs()
+                    if j["status"] != "PROCESSING" and j["video_path"]
+                    and Path(j["video_path"]).is_file()
+                    and j[p+"_status"] == "PENDING" and not j[p+"_id"]), key=lambda j:j["id"])
+                hold = ("disabled in Restrictions" if not policy[p.upper()+"_PUBLISH_ALLOWED"]
+                        else platform_hold(p, policy) if pending else "waiting for new pending videos")
+                if hold:
+                    message = f"{p}: {hold}; {len(pending)} pending"
+                    if notices.get(p) != message:
+                        print(message, flush=True)
+                        notices[p] = message
+                    continue
+                notices.pop(p, None)
+                j = pending[0]
+                print(f"{p}: publishing pending job {j['id']}", flush=True)
+                # Publish existing media only; never invoke video generation.
+                runner.publish_platform(j, p, j["video_path"], runner.metadata(j["topic"], j["video_path"]))
+                current = manager.get_job(j["id"])
+                enabled = [q for q in PLATFORMS if policy[q.upper()+"_PUBLISH_ALLOWED"]]
+                if current and current["status"] != "PROCESSING":
+                    manager.update_status(j["id"], "COMPLETED" if all(current[q+"_status"]=="COMPLETED" for q in enabled) else "PARTIAL")
+        except Exception as error:
+            print(f"Background publishing check failed: {type(error).__name__}; will check again", flush=True)
+        for _ in range(30):
+            if stop.exists():
+                break
+            time.sleep(1)
+    print("Background publishing stopped; pending videos preserved.", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     for period in ('today','yesterday','weekly','monthly'):
@@ -85,6 +132,7 @@ def main():
         parser.add_argument('--'+flag,nargs='?',const='both',choices=(*PLATFORMS,'both'))
     parser.add_argument('--publish',type=int,nargs='+')
     parser.add_argument('--resume-pending',action='store_true')
+    parser.add_argument('--watch-pending',action='store_true')
     parser.add_argument('--platform',choices=(*PLATFORMS,'both'),default='both')
     parser.add_argument('--queue-instagram',type=int)
     parser.add_argument('--retry',nargs=2)
@@ -92,6 +140,9 @@ def main():
     parser.add_argument('--export-path',default='video_report.csv')
     args=parser.parse_args()
     manager=JobManager()
+    if args.watch_pending:
+        watch_pending(manager)
+        return
     for period in ('today','yesterday','weekly','monthly'):
         if getattr(args,period):
             report(manager,period)
