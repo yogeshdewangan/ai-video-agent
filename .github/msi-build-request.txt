@@ -1,1 +1,1 @@
-2026-12-14: Instagram official quota scheduling and quota preflight before upload ledger.
+2026-12-15: Build continuous background pending publishing service with independent start and stop controls.
