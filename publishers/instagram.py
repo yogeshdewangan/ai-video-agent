@@ -12,6 +12,10 @@ from dotenv import load_dotenv
 load_dotenv(override=True)
 
 
+class MediaCreationRejected(RuntimeError):
+    """Explicit Meta media_publish rejection; requires container reconciliation."""
+
+
 class InstagramPublisher:
 
     def __init__(self):
@@ -210,6 +214,13 @@ class InstagramPublisher:
                 and debug.get("retriable") is False
                 and not data.get("error")
             ) else RuntimeError
+            error = data.get("error") or {}
+            if (operation == f"POST {self.user_id}/media_publish"
+                    and response.status_code == 400
+                    and error.get("code") == -1
+                    and error.get("error_subcode") == 2207032
+                    and error.get("is_transient") is False):
+                error_class = MediaCreationRejected
             raise error_class(
                 f"Instagram {operation} failed. "
                 f"HTTP {response.status_code}: {raw_response}"
@@ -510,27 +521,35 @@ class InstagramPublisher:
             video_file
         )
 
-        # Step 2: Create new Instagram container
-        container_id, upload_url = (
-            self.create_container(caption)
-        )
-
-        if on_container_created:
-            on_container_created(container_id)
-
-        # Step 3: Upload optimized video
-        self.upload_video_file(
-            upload_url,
-            optimized_video
-        )
-
-        # Step 4: Wait for processing
-        self.wait_until_ready(container_id)
-
-        # Step 5: Publish Reel
-        media_id = self.publish_container(
-            container_id
-        )
+        # At most one recreation, only after Meta confirms a terminal
+        # unpublished container. Never retry an ambiguous publish result.
+        for attempt in range(2):
+            container_id, upload_url = self.create_container(caption)
+            if on_container_created:
+                on_container_created(container_id)
+            self.upload_video_file(upload_url, optimized_video)
+            self.wait_until_ready(container_id)
+            try:
+                media_id = self.publish_container(container_id)
+                break
+            except MediaCreationRejected as error:
+                status = self.get_container_status(container_id).get("status_code")
+                print(f"Instagram rejected media creation; container {container_id}: {status}", flush=True)
+                if status not in ("ERROR", "EXPIRED"):
+                    raise RuntimeError(
+                        f"Instagram publication requires verification: container {container_id}, status {status}"
+                    ) from error
+                if attempt == 1:
+                    raise IndividualMediaError(
+                        f"Instagram media recreation rejected; container {container_id}: {status}"
+                    ) from error
+                quota = self.get_publishing_limit()["data"][0]
+                if int(quota["quota_usage"]) >= int(quota["config"]["quota_total"]):
+                    raise IndividualMediaError(
+                        f"Container {container_id} rejected; official quota exhausted before recreation. Review this video."
+                    ) from error
+                print("Confirmed terminal unpublished container; recreating once after 60 seconds.", flush=True)
+                time.sleep(60)
 
         # Step 6: Retrieve published Reel URL
         try:
