@@ -133,8 +133,32 @@ def generate(spec):
         args += ["-c:v", "copy"]
     run(*args,"-t",str(target),"-movflags","+faststart",final,cwd=out)
     from services.job_manager import JobManager
-    JobManager().register_local_video(script[:100] or "Custom media",final)
+    platforms = [p for p in ("youtube", "instagram") if spec.get("auto_"+p, False)]
+    manager = JobManager()
+    job_id = manager.register_local_video(script[:100] or "Custom media",final,auto_platforms=platforms)
     print("Custom video completed:",final,flush=True)
+    if platforms and job_id:
+        try:
+            from batch_runner import BatchVideoRunner
+            from services.publishing_safety import platform_hold
+            runner = BatchVideoRunner()
+            policy = load()
+            for p in platforms:
+                if not policy[p.upper()+"_PUBLISH_ALLOWED"]:
+                    print(f"{p}: queued; publishing disabled in Restrictions", flush=True)
+                    continue
+                hold = platform_hold(p, policy)
+                if hold:
+                    print(f"{p}: queued; {hold}", flush=True)
+                    continue
+                job = manager.get_job(job_id)
+                runner.publish_platform(job, p, str(final), runner.metadata(job["topic"], str(final)))
+                print(f"{p}: {manager.get_job(job_id)[p+'_status']}", flush=True)
+            job = manager.get_job(job_id)
+            # Keep unselected destinations available for explicit manual publishing.
+            manager.update_status(job_id, "PARTIAL" if any(job[p+"_status"] != "PENDING" for p in platforms) else "GENERATED")
+        except Exception as error:
+            print(f"Automatic publishing could not finish ({type(error).__name__}); generated video preserved.", flush=True)
     return final
 
 if __name__ == "__main__":
