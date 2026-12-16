@@ -1,1 +1,1 @@
-2026-12-15: Build dedicated Custom Media live generation log (a3e15db).
+2026-12-16: Build custom media captions, brand watermark and automatic publishing selections (332a8fd).
