@@ -174,6 +174,12 @@ class Studio(tk.Tk):
         ttk.Checkbutton(overlay_controls,text="Enable brand name",variable=self.custom_brand_enabled).pack(side="left",padx=8)
         ttk.Entry(overlay_controls,textvariable=self.custom_brand_name,width=24).pack(side="left",fill="x",expand=True)
         ttk.Label(overlay_controls,text="Top right").pack(side="left",padx=4)
+        custom_publish = ttk.Frame(custom)
+        custom_publish.pack(fill="x",pady=(6,0))
+        self.custom_auto_youtube = tk.BooleanVar(value=False)
+        self.custom_auto_instagram = tk.BooleanVar(value=False)
+        ttk.Checkbutton(custom_publish,text="Auto publish to YouTube",variable=self.custom_auto_youtube).pack(side="left")
+        ttk.Checkbutton(custom_publish,text="Auto publish to Instagram",variable=self.custom_auto_instagram).pack(side="left",padx=8)
         controls_custom = ttk.Frame(custom)
         controls_custom.pack(fill="x",pady=8)
         ttk.Label(controls_custom,text="Target seconds").pack(side="left")
@@ -661,7 +667,7 @@ For API errors, share only sanitized logs. Never share keys, tokens or OAuth fil
                 raise ValueError("Enter a brand name of 1–40 characters.")
             spec = ROOT / "database" / "custom_media_request.json"
             spec.parent.mkdir(exist_ok=True)
-            spec.write_text(json.dumps({"files":self.custom_files,"duration":seconds,"auto_duration":self.custom_auto_duration.get(),"script":self.custom_script.get("1.0","end-1c"),"language":self.custom_language.get(),"ratio":self.custom_ratio.get(),"captions":self.custom_captions.get(),"brand_enabled":self.custom_brand_enabled.get(),"brand_name":self.custom_brand_name.get()},ensure_ascii=False),encoding="utf-8")
+            spec.write_text(json.dumps({"files":self.custom_files,"duration":seconds,"auto_duration":self.custom_auto_duration.get(),"script":self.custom_script.get("1.0","end-1c"),"language":self.custom_language.get(),"ratio":self.custom_ratio.get(),"captions":self.custom_captions.get(),"brand_enabled":self.custom_brand_enabled.get(),"brand_name":self.custom_brand_name.get(),"auto_youtube":self.custom_auto_youtube.get(),"auto_instagram":self.custom_auto_instagram.get()},ensure_ascii=False),encoding="utf-8")
             (ROOT / ".studio-stop").unlink(missing_ok=True)
             env = os.environ.copy()
             env["PYTHONUTF8"] = "1"
