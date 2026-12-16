@@ -97,7 +97,7 @@ def watch_pending(manager):
                 pending = sorted((j for j in manager.get_all_jobs()
                     if j["status"] != "PROCESSING" and j["video_path"]
                     and Path(j["video_path"]).is_file()
-                    and j[p+"_status"] == "PENDING" and not j[p+"_id"]), key=lambda j:j["id"])
+                    and j.get(p+"_auto", 1) and j[p+"_status"] == "PENDING" and not j[p+"_id"]), key=lambda j:j["id"])
                 hold = ("disabled in Restrictions" if not policy[p.upper()+"_PUBLISH_ALLOWED"]
                         else platform_hold(p, policy) if pending else "waiting for new pending videos")
                 if hold:
