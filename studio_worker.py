@@ -111,7 +111,7 @@ def main():
             jobs = [j for j in runner.job_manager.get_all_jobs()
                     if j["status"] in ("GENERATED","PARTIAL")
                     and j["video_path"] and Path(j["video_path"]).is_file()
-                    and j[platform+"_status"] == "PENDING" and not j[platform+"_id"]]
+                    and j.get(platform+"_auto", 1) and j[platform+"_status"] == "PENDING" and not j[platform+"_id"]]
             if not jobs:
                 continue
             if platform == "instagram":
