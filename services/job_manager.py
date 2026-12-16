@@ -51,6 +51,9 @@ class JobManager:
                 if name not in columns:
                     default = " DEFAULT 'PENDING'" if name.endswith("_status") else ""
                     connection.execute(f"ALTER TABLE video_jobs ADD COLUMN {name} TEXT{default}")
+            for name in ("youtube_auto", "instagram_auto"):
+                if name not in columns:
+                    connection.execute(f"ALTER TABLE video_jobs ADD COLUMN {name} INTEGER DEFAULT 1")
             connection.execute("CREATE TABLE IF NOT EXISTS job_events (id INTEGER PRIMARY KEY, job_id INTEGER, kind TEXT, status TEXT, occurred_at TEXT DEFAULT CURRENT_TIMESTAMP)")
             connection.execute("UPDATE video_jobs SET youtube_status='COMPLETED' WHERE youtube_id IS NOT NULL AND youtube_id != ''")
             connection.execute("UPDATE video_jobs SET youtube_status='UPLOAD_REVIEW' WHERE status IN ('UPLOADING','UPLOAD_REVIEW','COMPLETED') AND youtube_id IS NULL AND youtube_status='PENDING'")
@@ -170,13 +173,16 @@ class JobManager:
             for platform in ('youtube', 'instagram'):
                 connection.execute(f"UPDATE video_jobs SET {platform}_status='UPLOAD_REVIEW' WHERE {platform}_status='UPLOADING'")
 
-    def register_local_video(self, topic, path):
+    def register_local_video(self, topic, path, auto_platforms=None):
         path = str(Path(path).resolve())
         with self.connect() as connection:
             if connection.execute("SELECT 1 FROM video_jobs WHERE video_path=?", (path,)).fetchone():
                 return
             result = connection.execute("INSERT INTO video_jobs(topic,status,video_path) VALUES (?, 'LOCAL_COMPLETED', ?)", (topic+" ["+Path(path).parent.name+"]",path))
+            if auto_platforms is not None:
+                connection.execute("UPDATE video_jobs SET youtube_auto=?, instagram_auto=?, status=? WHERE id=?", (int("youtube" in auto_platforms), int("instagram" in auto_platforms), "GENERATED" if auto_platforms else "LOCAL_COMPLETED", result.lastrowid))
             connection.execute("INSERT INTO job_events(job_id,kind,status) VALUES (?,'generation','COMPLETED')",(result.lastrowid,))
+            return result.lastrowid
 
     def get_all_jobs(self):
 
